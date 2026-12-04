@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Search — vz.gay</title>
-  <meta name="description" content="Mesin pencari web independen di search.vz.gay" />
+  <meta name="description" content="Mesin pencari web independen dengan AI Overview & Cloudflare AI Search di search.vz.gay" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/style.css?v=20261204" />
   <link
     rel="search"
     type="application/opensearchdescription+xml"
@@ -21,15 +21,27 @@
         <span class="brand-main">vz</span><span class="brand-dot">.gay</span>
         <span class="brand-badge">Search</span>
       </a>
-      <button id="themeToggle" class="theme-btn" aria-label="Ganti Tema" title="Ganti Tema">
-        🌓
-      </button>
+      <div class="topbar-actions">
+        <button
+          type="button"
+          id="aiOverviewToggle"
+          class="ai-toggle-btn"
+          aria-pressed="true"
+          title="Aktifkan atau nonaktifkan kotak AI Overview otomatis di halaman pertama"
+        >
+          <span class="ai-toggle-dot" aria-hidden="true"></span>
+          <span class="ai-toggle-label">AI Overview</span>
+        </button>
+        <button id="themeToggle" class="theme-btn" aria-label="Ganti Tema" title="Ganti Tema">
+          🌓
+        </button>
+      </div>
     </header>
 
     <main class="main-container">
       <div class="hero-header" id="heroHeader">
         <h1>vz<span>.gay</span></h1>
-        <p>Cari informasi di seluruh web secara independen</p>
+        <p id="heroSubtitle">Cari informasi di seluruh web secara independen dengan dukungan AI</p>
       </div>
 
       <section class="search-section">
@@ -43,20 +55,96 @@
             autocomplete="off"
             required
           />
-          <button type="submit" class="search-submit" aria-label="Cari">
+          <button type="submit" class="search-submit" id="searchSubmitBtn" aria-label="Cari">
             Cari
           </button>
         </form>
 
-        <div id="statusBar" class="status-bar" hidden></div>
-        <div id="spellcheckBar" class="spellcheck-bar" hidden></div>
-        <div id="resultsContainer" class="results-container"></div>
-        <nav id="pagination" class="pagination" aria-label="Navigasi Halaman" hidden></nav>
+        <div class="search-tabs" id="searchTabs" role="tablist" aria-label="Mode Pencarian">
+          <button
+            type="button"
+            class="search-tab is-active"
+            id="tabWebBtn"
+            data-tab="web"
+            role="tab"
+            aria-selected="true"
+          >
+            🌐 Web Search
+          </button>
+          <button
+            type="button"
+            class="search-tab"
+            id="tabAiBtn"
+            data-tab="ai"
+            role="tab"
+            aria-selected="false"
+          >
+            ✨ AI Search
+            <span class="tab-pill">RAG</span>
+          </button>
+        </div>
+
+        <!-- Tampilan Pencarian Web + AI Overview -->
+        <div id="webSearchView">
+          <div id="statusBar" class="status-bar" hidden></div>
+          <div id="spellcheckBar" class="spellcheck-bar" hidden></div>
+          <section id="aiOverviewCard" class="ai-overview-card" aria-live="polite" hidden></section>
+          <div id="resultsContainer" class="results-container"></div>
+          <nav id="pagination" class="pagination" aria-label="Navigasi Halaman" hidden></nav>
+        </div>
+
+        <!-- Tampilan Khusus Instance Cloudflare AI Search -->
+        <div id="aiSearchView" class="ai-search-view" hidden>
+          <div class="ai-search-toolbar">
+            <div class="ai-submode-group" role="group" aria-label="Tipe kueri AI Search">
+              <button
+                type="button"
+                class="ai-submode-btn is-active"
+                data-aimode="rag"
+                id="aiModeRagBtn"
+              >
+                ✨ Tanya AI (RAG)
+              </button>
+              <button
+                type="button"
+                class="ai-submode-btn"
+                data-aimode="search"
+                id="aiModeChunksBtn"
+              >
+                📄 Cari Dokumen
+              </button>
+            </div>
+
+            <div class="ai-toolbar-right">
+              <div id="aiInstanceWrap" class="ai-instance-wrap" hidden></div>
+              <button type="button" id="aiResetChatBtn" class="ai-ghost-btn" hidden>
+                Reset Percakapan
+              </button>
+            </div>
+          </div>
+
+          <div id="aiSearchStatus" class="status-bar" hidden></div>
+          <div id="aiThreadContainer" class="ai-thread-container"></div>
+
+          <form id="aiFollowupForm" class="ai-followup-form" hidden>
+            <input
+              type="text"
+              id="aiFollowupInput"
+              class="ai-followup-input"
+              placeholder="Tanyakan lanjutan berdasarkan dokumen..."
+              autocomplete="off"
+            />
+            <button type="submit" class="ai-followup-submit">Tanya</button>
+          </form>
+        </div>
       </section>
     </main>
 
     <footer class="footer">
-      <p>&copy; 2026 <strong>search.vz.gay</strong> &bull; Powered by Brave Search Index</p>
+      <p>
+        &copy; 2026 <strong>search.vz.gay</strong> &bull; Powered by Brave Search Index &amp;
+        Cloudflare AI
+      </p>
       <div class="footer-actions">
         <details class="search-engine-help">
           <summary>Tutorial install mesin telusur</summary>
@@ -124,12 +212,19 @@
         <details class="changelog">
           <summary>Changelog</summary>
           <div class="changelog-content footer-panel-content">
-            <h2>Terbaru v1.1.0</h2>
+            <h2>Terbaru v1.2.0</h2>
+            <p>
+              <strong>Cloudflare AI Search &amp; AI Overview:</strong> ringkasan otomatis berbasis
+              Workers AI beserta sitasi sumber di halaman pertama hasil pencarian web (dengan tombol
+              On/Off), serta tab khusus <em>AI Search</em> untuk pencarian RAG &amp; tanya-jawab pada
+              indeks dokumen/website milik sendiri.
+            </p>
+            <h2>v1.1.0</h2>
             <p>
               <strong>OpenSearch:</strong> vz.gay kini mendukung penemuan sebagai mesin telusur,
               dilengkapi panduan pemasangan dan kompatibilitas browser.
             </p>
-            <h2> Preview v1.0.0</h2>
+            <h2>Preview v1.0.0</h2>
             <p>
               <strong>GaySearch:</strong> mesin telusur independen berbasis API Brave Search Index,
               menampilkan hasil pencarian web, gambar, dan video. Fitur tambahan termasuk
@@ -141,6 +236,6 @@
     </footer>
   </div>
 
-  <script src="/js/app.js?v=20261122" defer></script>
+  <script src="/js/app.js?v=20261204" defer></script>
 </body>
 </html>
