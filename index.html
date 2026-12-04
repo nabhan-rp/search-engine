@@ -4,9 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Search — vz.gay</title>
-  <meta name="description" content="Mesin pencari web independen dengan AI Overview & AI Mode di search.vz.gay" />
+  <meta
+    name="description"
+    content="Mesin pencari independen lengkap (Web, AI Mode, Gambar, Berita, Video, Musik, Belanja, Peta, & Jurnal) di search.vz.gay"
+  />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261204d" />
+  <link rel="stylesheet" href="/css/style.css?v=20261204e" />
   <link
     rel="search"
     type="application/opensearchdescription+xml"
@@ -27,7 +30,7 @@
           id="aiOverviewToggle"
           class="ai-toggle-btn"
           aria-pressed="true"
-          title="Aktifkan atau nonaktifkan kotak AI Overview otomatis di halaman pertama"
+          title="Aktifkan atau nonaktifkan kotak AI Overview otomatis di halaman pertama Web"
         >
           <span class="ai-toggle-dot" aria-hidden="true"></span>
           <span class="ai-toggle-label">AI Overview</span>
@@ -41,7 +44,7 @@
     <main class="main-container">
       <div class="hero-header" id="heroHeader">
         <h1>vz<span>.gay</span></h1>
-        <p id="heroSubtitle">Cari informasi di seluruh web secara independen dengan dukungan AI</p>
+        <p id="heroSubtitle">Cari web, gambar, berita, video, musik, belanja, peta &amp; jurnal dengan dukungan AI</p>
       </div>
 
       <section class="search-section">
@@ -60,33 +63,41 @@
           </button>
         </form>
 
-        <div class="search-tabs" id="searchTabs" role="tablist" aria-label="Mode Pencarian">
-          <button
-            type="button"
-            class="search-tab is-active"
-            id="tabWebBtn"
-            data-tab="web"
-            role="tab"
-            aria-selected="true"
-          >
-            🌐 Web Search
+        <div class="search-tabs" id="searchTabs" role="tablist" aria-label="Kategori Pencarian">
+          <button type="button" class="search-tab is-active" data-tab="web" role="tab" aria-selected="true">
+            🌐 Semua
           </button>
-          <button
-            type="button"
-            class="search-tab"
-            id="tabAiBtn"
-            data-tab="ai"
-            role="tab"
-            aria-selected="false"
-          >
+          <button type="button" class="search-tab" data-tab="ai" role="tab" aria-selected="false">
             ✨ AI Mode
+          </button>
+          <button type="button" class="search-tab" data-tab="images" role="tab" aria-selected="false">
+            🖼️ Gambar
+          </button>
+          <button type="button" class="search-tab" data-tab="news" role="tab" aria-selected="false">
+            📰 Berita
+          </button>
+          <button type="button" class="search-tab" data-tab="videos" role="tab" aria-selected="false">
+            🎬 Video
+          </button>
+          <button type="button" class="search-tab" data-tab="music" role="tab" aria-selected="false">
+            🎵 Musik
+          </button>
+          <button type="button" class="search-tab" data-tab="shopping" role="tab" aria-selected="false">
+            🛒 Belanja
+          </button>
+          <button type="button" class="search-tab" data-tab="maps" role="tab" aria-selected="false">
+            🗺️ Peta
+          </button>
+          <button type="button" class="search-tab" data-tab="science" role="tab" aria-selected="false">
+            📚 Ilmu
           </button>
         </div>
 
-        <!-- Tampilan Pencarian Web + AI Overview -->
+        <!-- Tampilan Pencarian Vertikal (Web, Gambar, Berita, Video, Musik, Belanja, Peta, Ilmu) -->
         <div id="webSearchView">
           <div id="statusBar" class="status-bar" hidden></div>
           <div id="spellcheckBar" class="spellcheck-bar" hidden></div>
+          <div id="verticalShortcutBar" class="shortcut-bar" hidden></div>
           <section id="aiOverviewCard" class="ai-overview-card" aria-live="polite" hidden></section>
           <div id="resultsContainer" class="results-container"></div>
           <nav id="pagination" class="pagination" aria-label="Navigasi Halaman" hidden></nav>
@@ -149,9 +160,36 @@
       </section>
     </main>
 
+    <!-- Lightbox Pratinjau Gambar -->
+    <div id="imageModal" class="image-modal" role="dialog" aria-modal="true" hidden>
+      <div class="image-modal-backdrop" id="imageModalBackdrop"></div>
+      <div class="image-modal-dialog">
+        <button type="button" class="image-modal-close" id="imageModalClose" aria-label="Tutup">
+          &times;
+        </button>
+        <div class="image-modal-preview">
+          <img id="imageModalImg" src="" alt="" />
+        </div>
+        <div class="image-modal-meta">
+          <div class="image-modal-info">
+            <h3 id="imageModalTitle"></h3>
+            <p id="imageModalSource"></p>
+          </div>
+          <div class="image-modal-actions">
+            <a id="imageModalDirect" href="#" target="_blank" rel="noopener noreferrer" class="ai-mini-btn">
+              Buka Gambar Asli
+            </a>
+            <a id="imageModalPage" href="#" target="_blank" rel="noopener noreferrer" class="search-submit modal-visit-btn">
+              Kunjungi Situs &rarr;
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <footer class="footer">
       <p>
-        &copy; 2026 <strong>search.vz.gay</strong> &bull; Powered by Brave Search Index &amp;
+        &copy; 2026 <strong>search.vz.gay</strong> &bull; Powered by Brave Search Index, Open Data &amp;
         Cloudflare Workers AI
       </p>
       <div class="footer-actions">
@@ -221,11 +259,17 @@
         <details class="changelog">
           <summary>Changelog</summary>
           <div class="changelog-content footer-panel-content">
-            <h2>Terbaru v1.2.0</h2>
+            <h2>Terbaru v1.3.0</h2>
+            <p>
+              <strong>Multi-Vertical Search Engine:</strong> kini dilengkapi tab pencarian lengkap
+              meliputi <em>Semua (Web)</em>, <em>AI Mode (8B &rarr; 70B)</em>, <em>Gambar (Lightbox)</em>,
+              <em>Berita</em>, <em>Video</em>, <em>Musik (Preview Audio)</em>, <em>Belanja</em>,
+              <em>Peta Interaktif</em>, serta <em>Ilmu &amp; Jurnal</em>.
+            </p>
+            <h2>v1.2.0</h2>
             <p>
               <strong>AI Overview &amp; AI Mode:</strong> ringkasan cepat berbasis Cloudflare Workers AI
-              di halaman pertama hasil pencarian web (dengan tombol On/Off), serta tab <em>AI Mode</em>
-              ala Google AI Mode untuk percakapan mendalam hemat kuota Brave Search.
+              di halaman pertama serta mode tanya-jawab lanjutan hemat kuota Brave Search.
             </p>
             <h2>v1.1.0</h2>
             <p>
@@ -234,9 +278,7 @@
             </p>
             <h2>Preview v1.0.0</h2>
             <p>
-              <strong>GaySearch:</strong> mesin telusur independen berbasis API Brave Search Index,
-              menampilkan hasil pencarian web, gambar, dan video. Fitur tambahan termasuk
-              pemeriksa ejaan, navigasi halaman, dan tema gelap/terang.
+              <strong>GaySearch:</strong> mesin telusur independen berbasis API Brave Search Index.
             </p>
           </div>
         </details>
@@ -244,6 +286,6 @@
     </footer>
   </div>
 
-  <script src="/js/app.js?v=20261204d" defer></script>
+  <script src="/js/app.js?v=20261204e" defer></script>
 </body>
 </html>

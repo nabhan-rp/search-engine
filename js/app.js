@@ -1,25 +1,36 @@
 (() => {
   const htmlEl = document.documentElement;
+  const mainContainer = document.querySelector(".main-container");
   const themeToggleBtn = document.getElementById("themeToggle");
   const aiOverviewToggleBtn = document.getElementById("aiOverviewToggle");
   const searchForm = document.getElementById("searchForm");
   const searchInput = document.getElementById("searchInput");
   const brandHome = document.getElementById("brandHome");
+  const searchTabsEl = document.getElementById("searchTabs");
 
-  // Elemen Tab
-  const tabWebBtn = document.getElementById("tabWebBtn");
-  const tabAiBtn = document.getElementById("tabAiBtn");
+  // Views
   const webSearchView = document.getElementById("webSearchView");
   const aiModeView = document.getElementById("aiModeView");
 
-  // Elemen Web Search + AI Overview
+  // Elemen Pencarian Vertikal & AI Overview
   const statusBar = document.getElementById("statusBar");
   const spellcheckBar = document.getElementById("spellcheckBar");
+  const verticalShortcutBar = document.getElementById("verticalShortcutBar");
   const aiOverviewCard = document.getElementById("aiOverviewCard");
   const resultsContainer = document.getElementById("resultsContainer");
   const paginationEl = document.getElementById("pagination");
 
-  // Elemen Google-style AI Mode
+  // Modal Gambar (Lightbox)
+  const imageModal = document.getElementById("imageModal");
+  const imageModalBackdrop = document.getElementById("imageModalBackdrop");
+  const imageModalClose = document.getElementById("imageModalClose");
+  const imageModalImg = document.getElementById("imageModalImg");
+  const imageModalTitle = document.getElementById("imageModalTitle");
+  const imageModalSource = document.getElementById("imageModalSource");
+  const imageModalDirect = document.getElementById("imageModalDirect");
+  const imageModalPage = document.getElementById("imageModalPage");
+
+  // Elemen AI Mode
   const groundingAutoBtn = document.getElementById("groundingAutoBtn");
   const groundingWebBtn = document.getElementById("groundingWebBtn");
   const groundingPureAiBtn = document.getElementById("groundingPureAiBtn");
@@ -29,26 +40,42 @@
   const aiFollowupForm = document.getElementById("aiFollowupForm");
   const aiFollowupInput = document.getElementById("aiFollowupInput");
 
+  const VALID_TABS = new Set([
+    "web",
+    "ai",
+    "images",
+    "news",
+    "videos",
+    "music",
+    "shopping",
+    "maps",
+    "science"
+  ]);
+  const WIDE_TABS = new Set(["images", "videos", "music", "maps"]);
+
   // State Aplikasi
-  let activeTab = "web"; // "web" | "ai"
-  let activeGrounding = localStorage.getItem("vz-ai-grounding") || "auto"; // "auto" | "web" | "ai"
+  let activeTab = "web";
+  let activeGrounding = localStorage.getItem("vz-ai-grounding") || "auto";
   let currentQuery = "";
   let currentPage = 1;
   let lastWebQuery = "";
   let lastWebResults = [];
+  let currentImageList = [];
+  let activeAudio = null;
+  let activeAudioBtn = null;
   let aiOverviewEnabled = localStorage.getItem("vz-ai-overview") !== "off";
 
   let aiConfig = null;
   let aiConfigLoaded = false;
-  let aiChatHistory = []; // [{ role: "user" | "assistant", content: string }]
-  let aiSessionSources = []; // Sumber web terakhir dalam sesi percakapan AI Mode
-  let aiTurns = []; // [{ question, answer, sources, followups, sourceOrigin, usedBraveQuota }]
+  let aiChatHistory = [];
+  let aiSessionSources = [];
+  let aiTurns = [];
 
   let webAbortController = null;
   let overviewAbortController = null;
   let aiModeAbortController = null;
 
-  // 1. Kelola Tema (Dark / Light)
+  // 1. Tema (Dark / Light)
   const savedTheme = localStorage.getItem("vz-search-theme") || "dark";
   htmlEl.setAttribute("data-theme", savedTheme);
 
@@ -58,7 +85,7 @@
     localStorage.setItem("vz-search-theme", next);
   });
 
-  // 2. Kelola Toggle AI Overview (Default: ON)
+  // 2. Toggle AI Overview
   function syncAiToggleUi() {
     aiOverviewToggleBtn.setAttribute("aria-pressed", aiOverviewEnabled ? "true" : "false");
   }
@@ -78,7 +105,7 @@
     }
   });
 
-  // 3. Sanitasi Aman & Renderer Markdown Ringan
+  // 3. Sanitasi & Markdown Ringan
   function escapeHtml(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")
@@ -213,20 +240,43 @@
     return htmlParts.join("");
   }
 
-  // 4. Sinkronisasi UI Tab & Mode Hemat Kuota
+  function stopActiveAudio() {
+    if (activeAudio) {
+      activeAudio.pause();
+      activeAudio = null;
+    }
+    if (activeAudioBtn) {
+      activeAudioBtn.classList.remove("is-playing");
+      activeAudioBtn.textContent = "▶";
+      activeAudioBtn = null;
+    }
+  }
+
+  // 4. Sinkronisasi UI Tab
+  const TAB_PLACEHOLDERS = {
+    web: "Ketik kata kunci pencarian web...",
+    ai: "Tanya apa saja ke AI Mode...",
+    images: "Cari foto, ilustrasi, atau gambar...",
+    news: "Cari topik berita terkini...",
+    videos: "Cari video tutorial, ulasan, atau hiburan...",
+    music: "Cari judul lagu, penyanyi, atau album...",
+    shopping: "Cari produk di Tokopedia, Shopee, Blibli, Lazada...",
+    maps: "Cari nama kota, jalan, gedung, atau tempat...",
+    science: "Cari topik ilmiah, ensiklopedia, atau jurnal riset..."
+  };
+
   function updateTabUi() {
     const isAi = activeTab === "ai";
-    tabWebBtn.classList.toggle("is-active", !isAi);
-    tabWebBtn.setAttribute("aria-selected", String(!isAi));
-    tabAiBtn.classList.toggle("is-active", isAi);
-    tabAiBtn.setAttribute("aria-selected", String(isAi));
+    searchTabsEl.querySelectorAll(".search-tab").forEach((btn) => {
+      const match = btn.getAttribute("data-tab") === activeTab;
+      btn.classList.toggle("is-active", match);
+      btn.setAttribute("aria-selected", String(match));
+    });
 
+    mainContainer.classList.toggle("is-wide", WIDE_TABS.has(activeTab));
     webSearchView.hidden = isAi;
     aiModeView.hidden = !isAi;
-
-    searchInput.placeholder = isAi
-      ? "Tanya apa saja ke AI Mode..."
-      : "Ketik kata kunci pencarian...";
+    searchInput.placeholder = TAB_PLACEHOLDERS[activeTab] || TAB_PLACEHOLDERS.web;
   }
 
   function updateGroundingUi() {
@@ -235,12 +285,13 @@
     groundingPureAiBtn.classList.toggle("is-active", activeGrounding === "ai");
   }
 
-  // 5. Pencarian Web + AI Overview Otomatis di Halaman 1
-  async function runWebSearch(query, page = 1) {
+  // 5. Pencarian Vertikal (Web, Gambar, Berita, Video, Musik, Belanja, Peta, Ilmu)
+  async function runVerticalSearch(query, page = 1, type = "web") {
     const cleanQuery = (query || "").trim();
     currentQuery = cleanQuery;
     currentPage = page;
 
+    stopActiveAudio();
     if (webAbortController) webAbortController.abort();
     if (overviewAbortController) overviewAbortController.abort();
 
@@ -251,8 +302,11 @@
       statusBar.hidden = true;
       spellcheckBar.hidden = true;
       spellcheckBar.innerHTML = "";
+      verticalShortcutBar.hidden = true;
+      verticalShortcutBar.innerHTML = "";
       aiOverviewCard.hidden = true;
       aiOverviewCard.innerHTML = "";
+      resultsContainer.className = "results-container";
       resultsContainer.innerHTML = "";
       paginationEl.hidden = true;
       return;
@@ -266,17 +320,22 @@
     statusBar.textContent = `Mencari "${cleanQuery}"...`;
     spellcheckBar.hidden = true;
     spellcheckBar.innerHTML = "";
+    verticalShortcutBar.hidden = true;
+    verticalShortcutBar.innerHTML = "";
     aiOverviewCard.hidden = true;
     aiOverviewCard.innerHTML = "";
+    resultsContainer.className = "results-container";
     resultsContainer.innerHTML = "";
     paginationEl.hidden = true;
+
+    renderShortcutBar(type, cleanQuery);
 
     webAbortController = new AbortController();
     const startTime = performance.now();
 
     try {
       const res = await fetch(
-        `/api/search?q=${encodeURIComponent(cleanQuery)}&page=${page}`,
+        `/api/search?q=${encodeURIComponent(cleanQuery)}&type=${encodeURIComponent(type)}&page=${page}`,
         { signal: webAbortController.signal }
       );
       const data = await res.json();
@@ -286,7 +345,7 @@
       }
 
       const suggestion = data.spellcheckSuggestion || data.suggestion || null;
-      if (suggestion) {
+      if (suggestion && type === "web") {
         spellcheckBar.hidden = false;
         spellcheckBar.innerHTML = `Did you mean: <button type="button" class="spellcheck-link" id="spellcheckBtn"></button>`;
         const btn = document.getElementById("spellcheckBtn");
@@ -298,61 +357,427 @@
 
       const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
       const items = data.results || [];
-      if (page === 1) {
+      if (type === "web" && page === 1) {
         lastWebQuery = cleanQuery;
         lastWebResults = items;
       }
 
-      if (items.length === 0) {
+      if (items.length === 0 && !data.wiki) {
         statusBar.textContent = `Tidak ditemukan hasil untuk "${cleanQuery}" (${elapsed} detik).`;
         return;
       }
 
-      statusBar.textContent = `Menampilkan ${items.length} hasil teratas (Halaman ${page}) dalam ${elapsed} detik`;
+      const zeroQuotaNote =
+        data.usedBraveQuota === false ? " • Sumber Open Data (0 Kuota Brave)" : "";
+      statusBar.textContent = `Menampilkan ${items.length} hasil (${elapsed} detik)${zeroQuotaNote}`;
 
-      const perPage = data.perPage || 20;
-      resultsContainer.innerHTML = items
-        .map((item, idx) => {
-          const rankNum = (page - 1) * perPage + idx + 1;
-          const safeUrl = escapeHtml(item.url);
-          const safeTitle = escapeHtml(item.title);
-          const safeSite = escapeHtml(item.siteName);
-          const faviconHtml = item.favicon
-            ? `<img src="${escapeHtml(item.favicon)}" alt="" class="result-favicon" loading="lazy" onerror="this.style.display='none'">`
-            : "";
-          const ageHtml = item.age ? `<span>&bull; ${escapeHtml(item.age)}</span>` : "";
+      renderVerticalResults(type, data, page);
 
-          return `
-            <article class="result-card" id="web-result-${idx + 1}">
-              <div class="result-meta">
-                <span class="result-rank">#${rankNum}</span>
-                ${faviconHtml}
-                <span class="result-url">${safeSite} — ${safeUrl}</span>
-                ${ageHtml}
-              </div>
-              <a href="${safeUrl}" class="result-title" target="_blank" rel="noopener noreferrer">
-                ${safeTitle}
-              </a>
-              <p class="result-snippet">${sanitizeSnippet(item.description)}</p>
-            </article>
-          `;
-        })
-        .join("");
+      if (type !== "images" && type !== "maps") {
+        renderPagination(cleanQuery, page, Boolean(data.hasMore));
+      }
 
-      renderPagination(cleanQuery, page, data.hasMore);
-
-      if (page === 1 && aiOverviewEnabled) {
+      if (type === "web" && page === 1 && aiOverviewEnabled && items.length > 0) {
         loadAiOverview(cleanQuery, items, false);
       }
     } catch (err) {
       if (err.name === "AbortError") return;
       statusBar.hidden = true;
-      spellcheckBar.hidden = true;
-      spellcheckBar.innerHTML = "";
       resultsContainer.innerHTML = `<div class="error-box">${escapeHtml(err.message)}</div>`;
     }
   }
 
+  function renderShortcutBar(type, query) {
+    const enc = encodeURIComponent(query);
+    if (type === "shopping") {
+      verticalShortcutBar.hidden = false;
+      verticalShortcutBar.innerHTML = `
+        <span class="shortcut-label">Buka langsung di:</span>
+        <a class="shortcut-chip" href="https://www.tokopedia.com/search?st=product&q=${enc}" target="_blank" rel="noopener noreferrer">🟢 Tokopedia</a>
+        <a class="shortcut-chip" href="https://shopee.co.id/search?keyword=${enc}" target="_blank" rel="noopener noreferrer">🟠 Shopee</a>
+        <a class="shortcut-chip" href="https://www.blibli.com/cari/${enc}" target="_blank" rel="noopener noreferrer">🔵 Blibli</a>
+        <a class="shortcut-chip" href="https://www.lazada.co.id/catalog/?q=${enc}" target="_blank" rel="noopener noreferrer">🟣 Lazada</a>
+        <a class="shortcut-chip" href="https://www.amazon.com/s?k=${enc}" target="_blank" rel="noopener noreferrer">📦 Amazon</a>
+      `;
+    } else if (type === "music") {
+      verticalShortcutBar.hidden = false;
+      verticalShortcutBar.innerHTML = `
+        <span class="shortcut-label">Cari juga di:</span>
+        <a class="shortcut-chip" href="https://open.spotify.com/search/${enc}" target="_blank" rel="noopener noreferrer">🎧 Spotify</a>
+        <a class="shortcut-chip" href="https://music.youtube.com/search?q=${enc}" target="_blank" rel="noopener noreferrer">▶️ YouTube Music</a>
+        <a class="shortcut-chip" href="https://soundcloud.com/search?q=${enc}" target="_blank" rel="noopener noreferrer">☁️ SoundCloud</a>
+      `;
+    }
+  }
+
+  function renderVerticalResults(type, data, page) {
+    const items = data.results || [];
+    const perPage = data.perPage || 20;
+
+    if (type === "images") {
+      currentImageList = items;
+      resultsContainer.className = "images-grid";
+      resultsContainer.innerHTML = items
+        .map((img, idx) => {
+          const dims =
+            img.width && img.height ? `<span class="image-dims">${img.width}×${img.height}</span>` : "";
+          return `
+            <article class="image-card" data-img-index="${idx}">
+              <div class="image-thumb-wrap">
+                <img src="${escapeHtml(img.thumbnail || img.imageUrl)}" alt="${escapeHtml(img.title)}" loading="lazy" />
+                ${dims}
+              </div>
+              <div class="image-caption">
+                <div class="image-title">${escapeHtml(img.title)}</div>
+                <div class="image-source">${escapeHtml(img.source)}</div>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+
+      resultsContainer.querySelectorAll("[data-img-index]").forEach((card) => {
+        card.addEventListener("click", () => {
+          const idx = parseInt(card.getAttribute("data-img-index") || "0", 10);
+          openImageModal(currentImageList[idx]);
+        });
+      });
+      return;
+    }
+
+    if (type === "news") {
+      resultsContainer.className = "results-container";
+      resultsContainer.innerHTML = items
+        .map((item) => {
+          const breakingBadge = item.breaking
+            ? `<span class="news-breaking-badge">BREAKING</span>`
+            : "";
+          const faviconHtml = item.favicon
+            ? `<img src="${escapeHtml(item.favicon)}" alt="" class="result-favicon" loading="lazy" onerror="this.style.display='none'">`
+            : "";
+          const ageHtml = item.age ? `<span>&bull; ${escapeHtml(item.age)}</span>` : "";
+          const thumbHtml = item.thumbnail
+            ? `<img src="${escapeHtml(item.thumbnail)}" alt="" class="news-thumb" loading="lazy" onerror="this.style.display='none'">`
+            : "";
+
+          return `
+            <article class="news-card">
+              <div class="news-body">
+                <div class="result-meta">
+                  ${breakingBadge}
+                  ${faviconHtml}
+                  <span>${escapeHtml(item.source)}</span>
+                  ${ageHtml}
+                </div>
+                <a href="${escapeHtml(item.url)}" class="result-title" target="_blank" rel="noopener noreferrer">
+                  ${escapeHtml(item.title)}
+                </a>
+                <p class="result-snippet">${sanitizeSnippet(item.description)}</p>
+              </div>
+              ${thumbHtml}
+            </article>
+          `;
+        })
+        .join("");
+      return;
+    }
+
+    if (type === "videos") {
+      resultsContainer.className = "videos-grid";
+      resultsContainer.innerHTML = items
+        .map((vid) => {
+          const durHtml = vid.duration
+            ? `<span class="video-duration">${escapeHtml(vid.duration)}</span>`
+            : "";
+          const viewsText =
+            typeof vid.views === "number" ? ` • ${vid.views.toLocaleString("id-ID")} tayangan` : "";
+          const subLine = [vid.creator || vid.publisher, vid.age].filter(Boolean).join(" • ") + viewsText;
+          const thumbHtml = vid.thumbnail
+            ? `<img src="${escapeHtml(vid.thumbnail)}" alt="${escapeHtml(vid.title)}" loading="lazy" />`
+            : "";
+
+          return `
+            <a href="${escapeHtml(vid.url)}" class="video-card" target="_blank" rel="noopener noreferrer">
+              <div class="video-thumb-wrap">
+                ${thumbHtml}
+                ${durHtml}
+              </div>
+              <div class="video-body">
+                <div class="video-title">${escapeHtml(vid.title)}</div>
+                <div class="video-sub">${escapeHtml(subLine)}</div>
+              </div>
+            </a>
+          `;
+        })
+        .join("");
+      return;
+    }
+
+    if (type === "music") {
+      resultsContainer.className = "music-grid";
+      resultsContainer.innerHTML = items
+        .map((track) => {
+          const metaLine = [track.album, track.year, track.duration, track.genre]
+            .filter(Boolean)
+            .join(" • ");
+          const playBtnHtml = track.previewUrl
+            ? `<button type="button" class="music-play-btn" data-preview-url="${escapeHtml(track.previewUrl)}" title="Putar cuplikan 30 detik">▶</button>`
+            : "";
+          const titleEl = track.appleUrl
+            ? `<a href="${escapeHtml(track.appleUrl)}" class="music-title" target="_blank" rel="noopener noreferrer">${escapeHtml(track.title)}</a>`
+            : `<span class="music-title">${escapeHtml(track.title)}</span>`;
+
+          return `
+            <article class="music-card">
+              <div class="music-art-wrap">
+                ${track.artwork ? `<img src="${escapeHtml(track.artwork)}" alt="" loading="lazy" />` : ""}
+                ${playBtnHtml}
+              </div>
+              <div class="music-info">
+                ${titleEl}
+                <div class="music-artist">${escapeHtml(track.artist)}</div>
+                <div class="music-meta">${escapeHtml(metaLine)}</div>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+
+      resultsContainer.querySelectorAll("[data-preview-url]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const url = btn.getAttribute("data-preview-url");
+          if (!url) return;
+          if (activeAudioBtn === btn) {
+            stopActiveAudio();
+            return;
+          }
+          stopActiveAudio();
+          const audio = new Audio(url);
+          activeAudio = audio;
+          activeAudioBtn = btn;
+          btn.classList.add("is-playing");
+          btn.textContent = "⏸";
+          audio.play().catch(() => stopActiveAudio());
+          audio.addEventListener("ended", () => stopActiveAudio());
+        });
+      });
+      return;
+    }
+
+    if (type === "shopping") {
+      resultsContainer.className = "results-container";
+      resultsContainer.innerHTML = items
+        .map((item) => {
+          const priceHtml = item.priceHint
+            ? `<span class="price-badge">${escapeHtml(item.priceHint)}</span>`
+            : "";
+          const ratingHtml = item.rating ? `<span>⭐ ${escapeHtml(item.rating)}</span>` : "";
+          const thumbHtml = item.thumbnail
+            ? `<img src="${escapeHtml(item.thumbnail)}" alt="" class="news-thumb" loading="lazy" onerror="this.style.display='none'">`
+            : "";
+
+          return `
+            <article class="news-card">
+              <div class="news-body">
+                <div class="result-meta">
+                  <span class="shop-badge">${escapeHtml(item.store)}</span>
+                  ${priceHtml}
+                  ${ratingHtml}
+                  <span class="result-url">${escapeHtml(item.domain)}</span>
+                </div>
+                <a href="${escapeHtml(item.url)}" class="result-title" target="_blank" rel="noopener noreferrer">
+                  ${escapeHtml(item.title)}
+                </a>
+                <p class="result-snippet">${sanitizeSnippet(item.description)}</p>
+              </div>
+              ${thumbHtml}
+            </article>
+          `;
+        })
+        .join("");
+      return;
+    }
+
+    if (type === "maps") {
+      const first = items[0];
+      if (!first) return;
+      resultsContainer.className = "maps-layout";
+      resultsContainer.innerHTML = `
+        <div class="map-embed-box">
+          <iframe
+            id="osmEmbedFrame"
+            class="map-embed-frame"
+            title="Peta lokasi OpenStreetMap"
+            src="${escapeHtml(buildOsmEmbedUrl(first))}"
+            loading="lazy"
+          ></iframe>
+        </div>
+        <div class="map-places-list">
+          ${items
+            .map(
+              (pl, idx) => `
+              <article class="map-place-card ${idx === 0 ? "is-selected" : ""}" data-place-idx="${idx}">
+                <div class="map-place-name">📍 ${escapeHtml(pl.name)}</div>
+                <div class="map-place-addr">${escapeHtml(pl.displayName)}</div>
+                <div class="map-place-links">
+                  <a href="${escapeHtml(pl.gmapsUrl)}" target="_blank" rel="noopener noreferrer" class="ai-mini-btn" onclick="event.stopPropagation()">Google Maps &rarr;</a>
+                  <a href="${escapeHtml(pl.osmUrl)}" target="_blank" rel="noopener noreferrer" class="ai-mini-btn" onclick="event.stopPropagation()">OpenStreetMap</a>
+                </div>
+              </article>
+            `
+            )
+            .join("")}
+        </div>
+      `;
+
+      resultsContainer.querySelectorAll("[data-place-idx]").forEach((card) => {
+        card.addEventListener("click", () => {
+          const idx = parseInt(card.getAttribute("data-place-idx") || "0", 10);
+          const place = items[idx];
+          if (!place) return;
+          resultsContainer.querySelectorAll(".map-place-card").forEach((c) => c.classList.remove("is-selected"));
+          card.classList.add("is-selected");
+          const frame = document.getElementById("osmEmbedFrame");
+          if (frame) frame.src = buildOsmEmbedUrl(place);
+        });
+      });
+      return;
+    }
+
+    if (type === "science") {
+      resultsContainer.className = "results-container";
+      const wikiHtml = data.wiki
+        ? `
+          <article class="wiki-card">
+            ${
+              data.wiki.thumbnail
+                ? `<img src="${escapeHtml(data.wiki.thumbnail)}" alt="" class="wiki-thumb" loading="lazy" />`
+                : ""
+            }
+            <div class="news-body">
+              <div class="result-meta">
+                <span class="shop-badge">Wikipedia (${escapeHtml(data.wiki.lang)})</span>
+              </div>
+              <a href="${escapeHtml(data.wiki.url)}" class="result-title" target="_blank" rel="noopener noreferrer">
+                ${escapeHtml(data.wiki.title)}
+              </a>
+              <p class="result-snippet">${escapeHtml(data.wiki.extract)}</p>
+            </div>
+          </article>
+        `
+        : "";
+
+      const worksHtml = items
+        .map((work) => {
+          const pdfHtml = work.pdfUrl
+            ? `<a href="${escapeHtml(work.pdfUrl)}" class="oa-badge" target="_blank" rel="noopener noreferrer">📄 PDF Open Access</a>`
+            : "";
+          const metaParts = [
+            work.year ? String(work.year) : "",
+            work.venue,
+            `📚 ${work.citedBy} sitasi`
+          ]
+            .filter(Boolean)
+            .join(" • ");
+
+          return `
+            <article class="result-card">
+              <div class="result-meta">
+                <span>${escapeHtml(metaParts)}</span>
+                ${pdfHtml}
+              </div>
+              <a href="${escapeHtml(work.url)}" class="result-title" target="_blank" rel="noopener noreferrer">
+                ${escapeHtml(work.title)}
+              </a>
+              ${work.authors ? `<div class="video-sub">Penulis: ${escapeHtml(work.authors)}</div>` : ""}
+              ${work.snippet ? `<p class="result-snippet">${escapeHtml(work.snippet)}</p>` : ""}
+            </article>
+          `;
+        })
+        .join("");
+
+      resultsContainer.innerHTML = wikiHtml + worksHtml;
+      return;
+    }
+
+    // Default: Web Search
+    resultsContainer.className = "results-container";
+    resultsContainer.innerHTML = items
+      .map((item, idx) => {
+        const rankNum = (page - 1) * perPage + idx + 1;
+        const safeUrl = escapeHtml(item.url);
+        const safeTitle = escapeHtml(item.title);
+        const safeSite = escapeHtml(item.siteName);
+        const faviconHtml = item.favicon
+          ? `<img src="${escapeHtml(item.favicon)}" alt="" class="result-favicon" loading="lazy" onerror="this.style.display='none'">`
+          : "";
+        const ageHtml = item.age ? `<span>&bull; ${escapeHtml(item.age)}</span>` : "";
+
+        return `
+          <article class="result-card" id="web-result-${idx + 1}">
+            <div class="result-meta">
+              <span class="result-rank">#${rankNum}</span>
+              ${faviconHtml}
+              <span class="result-url">${safeSite} — ${safeUrl}</span>
+              ${ageHtml}
+            </div>
+            <a href="${safeUrl}" class="result-title" target="_blank" rel="noopener noreferrer">
+              ${safeTitle}
+            </a>
+            <p class="result-snippet">${sanitizeSnippet(item.description)}</p>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  function buildOsmEmbedUrl(place) {
+    const lat = Number(place.lat) || 0;
+    const lon = Number(place.lon) || 0;
+    let minLon = lon - 0.02;
+    let minLat = lat - 0.02;
+    let maxLon = lon + 0.02;
+    let maxLat = lat + 0.02;
+
+    if (Array.isArray(place.bbox) && place.bbox.length === 4) {
+      // Nominatim bbox: [southLat, northLat, westLon, eastLon]
+      minLat = place.bbox[0];
+      maxLat = place.bbox[1];
+      minLon = place.bbox[2];
+      maxLon = place.bbox[3];
+    }
+    return `https://www.openstreetmap.org/export/embed.html?bbox=${minLon}%2C${minLat}%2C${maxLon}%2C${maxLat}&layer=mapnik&marker=${lat}%2C${lon}`;
+  }
+
+  // Lightbox Gambar
+  function openImageModal(img) {
+    if (!img) return;
+    imageModalImg.src = img.imageUrl || img.thumbnail;
+    imageModalImg.onerror = () => {
+      if (img.thumbnail && imageModalImg.src !== img.thumbnail) {
+        imageModalImg.src = img.thumbnail;
+      }
+    };
+    imageModalTitle.textContent = img.title || "Gambar";
+    const resInfo = img.width && img.height ? ` (${img.width} × ${img.height} px)` : "";
+    imageModalSource.textContent = `${img.source || ""}${resInfo}`;
+    imageModalDirect.href = img.imageUrl || img.thumbnail || "#";
+    imageModalPage.href = img.pageUrl || img.imageUrl || "#";
+    imageModal.hidden = false;
+  }
+
+  function closeImageModal() {
+    imageModal.hidden = true;
+    imageModalImg.src = "";
+  }
+
+  imageModalClose?.addEventListener("click", closeImageModal);
+  imageModalBackdrop?.addEventListener("click", closeImageModal);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !imageModal.hidden) closeImageModal();
+  });
+
+  // 6. AI Overview (Llama 8B Fast -> Dynamic Switch ke 70B)
   async function loadAiOverview(query, webItems, regenerate = false) {
     if (overviewAbortController) overviewAbortController.abort();
     overviewAbortController = new AbortController();
@@ -521,7 +946,7 @@
     }
   }
 
-  // 6. Google-style AI Mode (Hemat Kuota Brave + Workers AI)
+  // 7. Google-style AI Mode (Llama 70B + Hemat Kuota Brave)
   async function ensureAiModeConfig() {
     if (aiConfigLoaded) return aiConfig;
     try {
@@ -563,7 +988,7 @@
 
     aiThreadContainer.innerHTML = `
       <div class="ai-empty-state">
-        <h2>✨ AI Mode (Hemat Kuota Web)</h2>
+        <h2>✨ AI Mode (Llama 3.3 70B • Hemat Kuota Web)</h2>
         <p>
           Tanyakan topik mendalam, perbandingan, coding, atau rangkuman web seperti <strong>Google AI Mode</strong>.
           Pada mode <strong>⚡ Otomatis (Hemat)</strong>, pertanyaan umum &amp; tindak lanjut memakai kuota harian gratis
@@ -600,7 +1025,6 @@
     updateGroundingUi();
     window.scrollTo({ top: 0, behavior: "smooth" });
 
-    // Bawa langsung ringkasan 8B sebagai konteks awal tanpa memanggil ulang model 8B maupun Brave!
     aiSessionSources = Array.isArray(overviewSources) ? overviewSources : [];
     aiChatHistory = [
       { role: "user", content: initialQuery },
@@ -618,8 +1042,6 @@
       }
     ];
     renderAiTurns();
-
-    // Pertanyaan lanjutan langsung dieksekusi dengan model cerdas Llama 3.3 70B
     runAiMode(followupQuestion, { isFollowup: true });
   }
 
@@ -654,7 +1076,6 @@
     const effectiveGrounding = forceGrounding || activeGrounding;
     const nextMessages = [...aiChatHistory, { role: "user", content: cleanQuery }];
 
-    // Cek apakah bisa reuse hasil pencarian dari tab Web Search (0 kuota Brave!)
     const canReuseFromWebTab =
       !isFollowup &&
       forceGrounding !== "web" &&
@@ -669,7 +1090,7 @@
         : [];
 
     aiSearchStatus.hidden = false;
-    aiSearchStatus.textContent = `Menyusun jawaban AI Mode untuk "${cleanQuery}"...`;
+    aiSearchStatus.textContent = `Menyusun jawaban cerdas (70B) untuk "${cleanQuery}"...`;
 
     const loadingId = `ai-turn-loading-${Date.now()}`;
     const loadingHtml = `
@@ -860,7 +1281,6 @@
         const idx = parseInt(btn.getAttribute("data-enrich-turn") || "0", 10);
         const targetTurn = aiTurns[idx];
         if (!targetTurn) return;
-        // Jalankan ulang pertanyaan tersebut dengan paksaan pencarian web live
         aiTurns.splice(idx, 1);
         aiChatHistory.splice(Math.max(0, aiChatHistory.length - 2), 2);
         runAiMode(targetTurn.question, {
@@ -874,7 +1294,7 @@
     aiFollowupForm.hidden = aiTurns.length === 0;
   }
 
-  // 7. Pagination Web Search
+  // 8. Pagination
   function renderPagination(query, page, hasMore) {
     paginationEl.hidden = false;
     paginationEl.innerHTML = `
@@ -888,17 +1308,22 @@
     `;
 
     document.getElementById("prevPageBtn")?.addEventListener("click", () => {
-      if (page > 1) navigate({ query, page: page - 1, tab: "web" });
+      if (page > 1) navigate({ query, page: page - 1, tab: activeTab });
     });
 
     document.getElementById("nextPageBtn")?.addEventListener("click", () => {
-      if (hasMore) navigate({ query, page: page + 1, tab: "web" });
+      if (hasMore) navigate({ query, page: page + 1, tab: activeTab });
     });
   }
 
-  // 8. Routing & URL State
+  // 9. Routing & URL State
+  function normalizeTab(rawTab) {
+    const clean = String(rawTab || "web").toLowerCase().trim();
+    return VALID_TABS.has(clean) ? clean : "web";
+  }
+
   function navigate({ query = currentQuery, page = 1, tab = activeTab }) {
-    activeTab = tab === "ai" ? "ai" : "web";
+    activeTab = normalizeTab(tab);
     const cleanQuery = (query || "").trim();
 
     const nextUrl = new URL(window.location.href);
@@ -907,15 +1332,18 @@
       if (activeTab === "web") {
         nextUrl.searchParams.set("page", String(page));
         nextUrl.searchParams.delete("tab");
-      } else {
-        nextUrl.searchParams.set("tab", "ai");
+      } else if (activeTab === "ai" || activeTab === "images" || activeTab === "maps") {
+        nextUrl.searchParams.set("tab", activeTab);
         nextUrl.searchParams.delete("page");
+      } else {
+        nextUrl.searchParams.set("tab", activeTab);
+        nextUrl.searchParams.set("page", String(page));
       }
     } else {
       nextUrl.searchParams.delete("q");
       nextUrl.searchParams.delete("page");
-      if (activeTab === "ai") {
-        nextUrl.searchParams.set("tab", "ai");
+      if (activeTab !== "web") {
+        nextUrl.searchParams.set("tab", activeTab);
       } else {
         nextUrl.searchParams.delete("tab");
       }
@@ -929,6 +1357,7 @@
   function applyRoute(query, page) {
     updateTabUi();
     updateGroundingUi();
+    stopActiveAudio();
 
     if (activeTab === "ai") {
       ensureAiModeConfig().then(() => {
@@ -942,7 +1371,7 @@
         }
       });
     } else {
-      runWebSearch(query, page);
+      runVerticalSearch(query, page, activeTab);
     }
   }
 
@@ -955,20 +1384,18 @@
     }
   }
 
-  // 9. Event Listeners
+  // 10. Event Listeners
   searchForm.addEventListener("submit", (e) => {
     e.preventDefault();
     navigate({ query: searchInput.value, page: 1, tab: activeTab });
   });
 
-  tabWebBtn.addEventListener("click", () => {
-    if (activeTab === "web") return;
-    navigate({ query: searchInput.value || currentQuery, page: 1, tab: "web" });
-  });
-
-  tabAiBtn.addEventListener("click", () => {
-    if (activeTab === "ai") return;
-    navigate({ query: searchInput.value || currentQuery, page: 1, tab: "ai" });
+  searchTabsEl.querySelectorAll(".search-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetTab = normalizeTab(btn.getAttribute("data-tab"));
+      if (targetTab === activeTab) return;
+      navigate({ query: searchInput.value || currentQuery, page: 1, tab: targetTab });
+    });
   });
 
   groundingAutoBtn.addEventListener("click", () => setGroundingMode("auto"));
@@ -994,13 +1421,13 @@
 
   window.addEventListener("popstate", () => {
     const params = new URLSearchParams(window.location.search);
-    activeTab = params.get("tab") === "ai" ? "ai" : "web";
+    activeTab = normalizeTab(params.get("tab"));
     applyRoute(params.get("q") || "", parseInt(params.get("page") || "1", 10));
   });
 
   // Inisialisasi awal
   const initialParams = new URLSearchParams(window.location.search);
-  activeTab = initialParams.get("tab") === "ai" ? "ai" : "web";
+  activeTab = normalizeTab(initialParams.get("tab"));
   applyRoute(
     initialParams.get("q") || "",
     parseInt(initialParams.get("page") || "1", 10)
