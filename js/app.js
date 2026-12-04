@@ -330,6 +330,7 @@
     resultsContainer.className = "results-container";
     resultsContainer.innerHTML = "";
     paginationEl.hidden = true;
+    paginationEl.innerHTML = "";
 
     renderShortcutBar(type, cleanQuery);
 
@@ -409,6 +410,14 @@
         <a class="shortcut-chip" href="https://open.spotify.com/search/${enc}" target="_blank" rel="noopener noreferrer">🎧 Spotify</a>
         <a class="shortcut-chip" href="https://music.youtube.com/search?q=${enc}" target="_blank" rel="noopener noreferrer">▶️ YouTube Music</a>
         <a class="shortcut-chip" href="https://soundcloud.com/search?q=${enc}" target="_blank" rel="noopener noreferrer">☁️ SoundCloud</a>
+      `;
+    } else if (type === "maps") {
+      verticalShortcutBar.hidden = false;
+      verticalShortcutBar.innerHTML = `
+        <span class="shortcut-label">Buka langsung di:</span>
+        <a class="shortcut-chip" href="https://www.google.com/maps/search/?api=1&query=${enc}" target="_blank" rel="noopener noreferrer">📍 Google Maps</a>
+        <a class="shortcut-chip" href="https://www.openstreetmap.org/search?query=${enc}" target="_blank" rel="noopener noreferrer">🗺️ OpenStreetMap</a>
+        <a class="shortcut-chip" href="https://maps.apple.com/?q=${enc}" target="_blank" rel="noopener noreferrer">🧭 Apple Maps</a>
       `;
     }
   }
@@ -737,17 +746,26 @@
   function buildOsmEmbedUrl(place) {
     const lat = Number(place.lat) || 0;
     const lon = Number(place.lon) || 0;
-    let minLon = lon - 0.02;
-    let minLat = lat - 0.02;
-    let maxLon = lon + 0.02;
-    let maxLat = lat + 0.02;
+    const minHalfSpan = 0.005; // ~500m radius minimum agar pin lokasi tidak zoom terlalu rapat
+    let minLon = lon - 0.012;
+    let minLat = lat - 0.012;
+    let maxLon = lon + 0.012;
+    let maxLat = lat + 0.012;
 
     if (Array.isArray(place.bbox) && place.bbox.length === 4) {
       // Nominatim bbox: [southLat, northLat, westLon, eastLon]
-      minLat = place.bbox[0];
-      maxLat = place.bbox[1];
-      minLon = place.bbox[2];
-      maxLon = place.bbox[3];
+      const south = Number(place.bbox[0]);
+      const north = Number(place.bbox[1]);
+      const west = Number(place.bbox[2]);
+      const east = Number(place.bbox[3]);
+      if (![south, north, west, east].some(Number.isNaN)) {
+        const latSpan = Math.abs(north - south);
+        const lonSpan = Math.abs(east - west);
+        minLat = latSpan < minHalfSpan * 2 ? lat - minHalfSpan : south;
+        maxLat = latSpan < minHalfSpan * 2 ? lat + minHalfSpan : north;
+        minLon = lonSpan < minHalfSpan * 2 ? lon - minHalfSpan : west;
+        maxLon = lonSpan < minHalfSpan * 2 ? lon + minHalfSpan : east;
+      }
     }
     return `https://www.openstreetmap.org/export/embed.html?bbox=${minLon}%2C${minLat}%2C${maxLon}%2C${maxLat}&layer=mapnik&marker=${lat}%2C${lon}`;
   }

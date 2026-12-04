@@ -522,16 +522,20 @@ async function handleMusicSearch(query, page) {
   );
 }
 
-// 7. MAPS / LOKASI SEARCH (OpenStreetMap Nominatim — 0 Kuota Brave, maksimal 40 lokasi!)
+// 7. MAPS / LOKASI SEARCH (OpenStreetMap Nominatim + fallback Photon fuzzy search — 0 Kuota Brave!)
 async function handleMapsSearch(query) {
-  const osmUrl = new URL("https://nominatim.openstreetmap.org/search");
-  osmUrl.searchParams.set("q", query);
-  osmUrl.searchParams.set("format", "jsonv2");
-  osmUrl.searchParams.set("addressdetails", "1");
-  osmUrl.searchParams.set("limit", "40");
-  osmUrl.searchParams.set("accept-language", "id,en");
+  let results = [];
+  let provider = "nominatim";
 
+  // Jalur 1: Nominatim OpenStreetMap (maksimal 40 titik lokasi)
   try {
+    const osmUrl = new URL("https://nominatim.openstreetmap.org/search");
+    osmUrl.searchParams.set("q", query);
+    osmUrl.searchParams.set("format", "jsonv2");
+    osmUrl.searchParams.set("addressdetails", "1");
+    osmUrl.searchParams.set("limit", "40");
+    osmUrl.searchParams.set("accept-language", "id,en");
+
     const res = await fetch(osmUrl.toString(), {
       headers: {
         Accept: "application/json",
@@ -543,45 +547,106 @@ async function handleMapsSearch(query) {
       }
     });
 
-    if (!res.ok) {
-      return jsonResponse({ error: `Maps API Error (${res.status})` }, 502);
+    if (res.ok) {
+      const rawList = await res.json();
+      results = (Array.isArray(rawList) ? rawList : []).map((place) => {
+        const lat = parseFloat(place.lat);
+        const lon = parseFloat(place.lon);
+        const bbox = Array.isArray(place.boundingbox)
+          ? place.boundingbox.map((v) => parseFloat(v))
+          : null;
+
+        return {
+          name: place.name || place.display_name?.split(",")[0] || query,
+          displayName: place.display_name || "",
+          category: [place.category, place.type].filter(Boolean).join(" • "),
+          lat,
+          lon,
+          bbox,
+          osmUrl: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`,
+          gmapsUrl: `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`
+        };
+      });
     }
-
-    const rawList = await res.json();
-    const results = (Array.isArray(rawList) ? rawList : []).map((place) => {
-      const lat = parseFloat(place.lat);
-      const lon = parseFloat(place.lon);
-      const bbox = Array.isArray(place.boundingbox)
-        ? place.boundingbox.map((v) => parseFloat(v))
-        : null;
-
-      return {
-        name: place.name || place.display_name?.split(",")[0] || query,
-        displayName: place.display_name || "",
-        category: [place.category, place.type].filter(Boolean).join(" • "),
-        lat,
-        lon,
-        bbox,
-        osmUrl: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`,
-        gmapsUrl: `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`
-      };
-    });
-
-    return jsonResponse(
-      {
-        type: "maps",
-        query,
-        page: 1,
-        usedBraveQuota: false,
-        hasMore: false,
-        results
-      },
-      200,
-      { "Cache-Control": "public, max-age=3600" }
-    );
-  } catch (err) {
-    return jsonResponse({ error: "Gagal memuat pencarian peta/lokasi.", detail: err.message }, 502);
+  } catch {
+    // Lanjut ke fallback Photon
   }
+
+  // Jalur 2: Fallback Photon (Komoot OSM fuzzy geocoder — lebih toleran terhadap nama tempat lokal seperti "Mall Indramayu")
+  if (results.length === 0) {
+    try {
+      const photonUrl = new URL("https://photon.komoot.io/api/");
+      photonUrl.searchParams.set("q", query);
+      photonUrl.searchParams.set("limit", "40");
+
+      const pRes = await fetch(photonUrl.toString(), {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": USER_AGENT
+        },
+        cf: {
+          cacheEverything: true,
+          cacheTtl: 86400
+        }
+      });
+
+      if (pRes.ok) {
+        const pData = await pRes.json();
+        const features = Array.isArray(pData?.features) ? pData.features : [];
+        results = features
+          .map((feat) => {
+            const coords = feat?.geometry?.coordinates || [];
+            const lon = Number(coords[0]);
+            const lat = Number(coords[1]);
+            if (Number.isNaN(lat) || Number.isNaN(lon)) return null;
+            const props = feat.properties || {};
+            const name = props.name || props.street || props.city || query;
+            const displayName = [
+              props.name,
+              props.street,
+              props.district,
+              props.city || props.county,
+              props.state,
+              props.country
+            ]
+              .filter(Boolean)
+              .join(", ");
+            const ext = Array.isArray(props.extent) && props.extent.length === 4 ? props.extent : null;
+            // Photon extent: [westLon, northLat, eastLon, southLat] -> konversi ke [southLat, northLat, westLon, eastLon]
+            const bbox = ext ? [ext[3], ext[1], ext[0], ext[2]] : null;
+
+            return {
+              name,
+              displayName: displayName || name,
+              category: [props.osm_key, props.osm_value].filter(Boolean).join(" • "),
+              lat,
+              lon,
+              bbox,
+              osmUrl: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`,
+              gmapsUrl: `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`
+            };
+          })
+          .filter(Boolean);
+        if (results.length > 0) provider = "photon";
+      }
+    } catch {
+      // Abaikan jika fallback gagal
+    }
+  }
+
+  return jsonResponse(
+    {
+      type: "maps",
+      provider,
+      query,
+      page: 1,
+      usedBraveQuota: false,
+      hasMore: false,
+      results
+    },
+    200,
+    { "Cache-Control": "public, max-age=3600" }
+  );
 }
 
 // 8. SCIENCE, JURNAL & ENSIKLOPEDIA (Wikipedia + Crossref Polite Pool + fallback Europe PMC — 0 Kuota Brave!)
@@ -797,8 +862,19 @@ async function fetchWikipediaArticles(query) {
 }
 
 function cleanJatsText(raw) {
-  return String(raw || "")
+  const decoded = String(raw || "")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&nbsp;/gi, " ");
+
+  return decoded
     .replace(/<[^>]+>/g, " ")
+    .replace(/^abstract[\s:.\-]*/i, "")
     .replace(/\s+/g, " ")
     .trim();
 }
