@@ -10,7 +10,7 @@
   const tabWebBtn = document.getElementById("tabWebBtn");
   const tabAiBtn = document.getElementById("tabAiBtn");
   const webSearchView = document.getElementById("webSearchView");
-  const aiSearchView = document.getElementById("aiSearchView");
+  const aiModeView = document.getElementById("aiModeView");
 
   // Elemen Web Search + AI Overview
   const statusBar = document.getElementById("statusBar");
@@ -19,10 +19,10 @@
   const resultsContainer = document.getElementById("resultsContainer");
   const paginationEl = document.getElementById("pagination");
 
-  // Elemen Cloudflare AI Search
-  const aiModeRagBtn = document.getElementById("aiModeRagBtn");
-  const aiModeChunksBtn = document.getElementById("aiModeChunksBtn");
-  const aiInstanceWrap = document.getElementById("aiInstanceWrap");
+  // Elemen Google-style AI Mode
+  const groundingAutoBtn = document.getElementById("groundingAutoBtn");
+  const groundingWebBtn = document.getElementById("groundingWebBtn");
+  const groundingPureAiBtn = document.getElementById("groundingPureAiBtn");
   const aiResetChatBtn = document.getElementById("aiResetChatBtn");
   const aiSearchStatus = document.getElementById("aiSearchStatus");
   const aiThreadContainer = document.getElementById("aiThreadContainer");
@@ -31,21 +31,22 @@
 
   // State Aplikasi
   let activeTab = "web"; // "web" | "ai"
-  let activeAiSubmode = "rag"; // "rag" | "search"
+  let activeGrounding = localStorage.getItem("vz-ai-grounding") || "auto"; // "auto" | "web" | "ai"
   let currentQuery = "";
   let currentPage = 1;
+  let lastWebQuery = "";
   let lastWebResults = [];
   let aiOverviewEnabled = localStorage.getItem("vz-ai-overview") !== "off";
 
   let aiConfig = null;
   let aiConfigLoaded = false;
-  let selectedAiInstance = "";
   let aiChatHistory = []; // [{ role: "user" | "assistant", content: string }]
-  let aiTurns = []; // [{ question, answer, sources, mode, instance, elapsed }]
+  let aiSessionSources = []; // Sumber web terakhir dalam sesi percakapan AI Mode
+  let aiTurns = []; // [{ question, answer, sources, followups, sourceOrigin, usedBraveQuota }]
 
   let webAbortController = null;
   let overviewAbortController = null;
-  let aiSearchAbortController = null;
+  let aiModeAbortController = null;
 
   // 1. Kelola Tema (Dark / Light)
   const savedTheme = localStorage.getItem("vz-search-theme") || "dark";
@@ -77,7 +78,7 @@
     }
   });
 
-  // 3. Utilitas Sanitasi & Markdown Ringan yang Aman
+  // 3. Sanitasi Aman & Renderer Markdown Ringan
   function escapeHtml(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")
@@ -102,32 +103,33 @@
       .replace(/\[\[B_CLOSE\]\]/g, "</strong>");
   }
 
-  function formatInlineMarkdown(escapedLine, citationMode = "none", sourcesCount = 0) {
+  function formatInlineMarkdown(escapedLine, citationMode = "none", sources = []) {
     let out = escapedLine;
-    // Inline code
     out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
-    // Bold & italic
     out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     out = out.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
-    // Sitasi [1], [2]
     out = out.replace(/\[(\d{1,2})\]/g, (match, numStr) => {
       const idx = parseInt(numStr, 10);
-      if (idx < 1 || (sourcesCount > 0 && idx > sourcesCount)) return match;
+      if (idx < 1 || idx > sources.length) return match;
       if (citationMode === "web") {
-        return `<button type="button" class="ai-cite-btn" data-cite-index="${idx}" title="Lihat sumber #${idx}">[${idx}]</button>`;
+        return `<button type="button" class="ai-cite-btn" data-cite-index="${idx}" title="Lihat hasil #${idx}">[${idx}]</button>`;
+      }
+      const targetUrl = sources[idx - 1]?.url;
+      if (targetUrl) {
+        return `<a href="${escapeHtml(targetUrl)}" class="ai-cite-btn" target="_blank" rel="noopener noreferrer" title="${escapeHtml(sources[idx - 1].title || "")}">[${idx}]</a>`;
       }
       return `<span class="ai-cite-btn">[${idx}]</span>`;
     });
     return out;
   }
 
-  function renderSafeMarkdown(rawText, citationMode = "none", sourcesCount = 0) {
+  function renderSafeMarkdown(rawText, citationMode = "none", sources = []) {
     if (!rawText) return "";
     const lines = String(rawText).replace(/\r\n/g, "\n").split("\n");
     const htmlParts = [];
     let inCodeBlock = false;
     let codeBuffer = [];
-    let listType = null; // "ul" | "ol"
+    let listType = null;
 
     const closeList = () => {
       if (listType) {
@@ -166,7 +168,7 @@
         closeList();
         const tag = headingMatch[1].length <= 2 ? "h3" : "h4";
         htmlParts.push(
-          `<${tag}>${formatInlineMarkdown(escapeHtml(headingMatch[2]), citationMode, sourcesCount)}</${tag}>`
+          `<${tag}>${formatInlineMarkdown(escapeHtml(headingMatch[2]), citationMode, sources)}</${tag}>`
         );
         continue;
       }
@@ -179,7 +181,7 @@
           htmlParts.push("<ul>");
         }
         htmlParts.push(
-          `<li>${formatInlineMarkdown(escapeHtml(ulMatch[1]), citationMode, sourcesCount)}</li>`
+          `<li>${formatInlineMarkdown(escapeHtml(ulMatch[1]), citationMode, sources)}</li>`
         );
         continue;
       }
@@ -192,14 +194,14 @@
           htmlParts.push("<ol>");
         }
         htmlParts.push(
-          `<li>${formatInlineMarkdown(escapeHtml(olMatch[1]), citationMode, sourcesCount)}</li>`
+          `<li>${formatInlineMarkdown(escapeHtml(olMatch[1]), citationMode, sources)}</li>`
         );
         continue;
       }
 
       closeList();
       htmlParts.push(
-        `<p>${formatInlineMarkdown(escapeHtml(trimmed), citationMode, sourcesCount)}</p>`
+        `<p>${formatInlineMarkdown(escapeHtml(trimmed), citationMode, sources)}</p>`
       );
     }
 
@@ -211,7 +213,7 @@
     return htmlParts.join("");
   }
 
-  // 4. Navigasi Tab (Web Search vs Cloudflare AI Search)
+  // 4. Sinkronisasi UI Tab & Mode Hemat Kuota
   function updateTabUi() {
     const isAi = activeTab === "ai";
     tabWebBtn.classList.toggle("is-active", !isAi);
@@ -220,22 +222,17 @@
     tabAiBtn.setAttribute("aria-selected", String(isAi));
 
     webSearchView.hidden = isAi;
-    aiSearchView.hidden = !isAi;
+    aiModeView.hidden = !isAi;
 
     searchInput.placeholder = isAi
-      ? "Tanyakan atau cari di indeks Cloudflare AI Search..."
+      ? "Tanya apa saja ke AI Mode..."
       : "Ketik kata kunci pencarian...";
   }
 
-  function updateAiSubmodeUi() {
-    const isRag = activeAiSubmode === "rag";
-    aiModeRagBtn.classList.toggle("is-active", isRag);
-    aiModeChunksBtn.classList.toggle("is-active", !isRag);
-    if (!isRag) {
-      aiFollowupForm.hidden = true;
-    } else if (aiTurns.length > 0) {
-      aiFollowupForm.hidden = false;
-    }
+  function updateGroundingUi() {
+    groundingAutoBtn.classList.toggle("is-active", activeGrounding === "auto");
+    groundingWebBtn.classList.toggle("is-active", activeGrounding === "web");
+    groundingPureAiBtn.classList.toggle("is-active", activeGrounding === "ai");
   }
 
   // 5. Pencarian Web + AI Overview Otomatis di Halaman 1
@@ -243,7 +240,6 @@
     const cleanQuery = (query || "").trim();
     currentQuery = cleanQuery;
     currentPage = page;
-    lastWebResults = [];
 
     if (webAbortController) webAbortController.abort();
     if (overviewAbortController) overviewAbortController.abort();
@@ -302,7 +298,10 @@
 
       const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
       const items = data.results || [];
-      lastWebResults = items;
+      if (page === 1) {
+        lastWebQuery = cleanQuery;
+        lastWebResults = items;
+      }
 
       if (items.length === 0) {
         statusBar.textContent = `Tidak ditemukan hasil untuk "${cleanQuery}" (${elapsed} detik).`;
@@ -341,7 +340,6 @@
 
       renderPagination(cleanQuery, page, data.hasMore);
 
-      // Panggil AI Overview otomatis pada halaman 1 bila toggle aktif
       if (page === 1 && aiOverviewEnabled) {
         loadAiOverview(cleanQuery, items, false);
       }
@@ -412,7 +410,7 @@
       }
 
       const sources = Array.isArray(data.sources) ? data.sources : topSources;
-      const formattedHtml = renderSafeMarkdown(data.answer, "web", sources.length);
+      const formattedHtml = renderSafeMarkdown(data.answer, "web", sources);
       const modelBadge = data.cached ? "Workers AI • Cached" : "Workers AI";
 
       const chipsHtml = sources
@@ -445,7 +443,12 @@
           </div>
         </div>
         <div class="ai-markdown" id="aiOverviewBody">${formattedHtml}</div>
-        ${chipsHtml ? `<div class="ai-sources-strip">${chipsHtml}</div>` : ""}
+        <div class="ai-sources-strip">
+          ${chipsHtml}
+          <button type="button" class="ai-dive-btn" id="diveAiModeBtn">
+            ✨ Lanjut di AI Mode &rarr;
+          </button>
+        </div>
       `;
 
       document.getElementById("copyOverviewBtn")?.addEventListener("click", async (e) => {
@@ -467,6 +470,10 @@
 
       document.getElementById("disableOverviewBtn")?.addEventListener("click", () => {
         aiOverviewToggleBtn.click();
+      });
+
+      document.getElementById("diveAiModeBtn")?.addEventListener("click", () => {
+        navigate({ query, page: 1, tab: "ai" });
       });
 
       aiOverviewCard.querySelectorAll("[data-cite-index]").forEach((btn) => {
@@ -500,62 +507,19 @@
     }
   }
 
-  // 6. Tab Khusus Instance Cloudflare AI Search
-  async function ensureAiSearchConfig() {
+  // 6. Google-style AI Mode (Hemat Kuota Brave + Workers AI)
+  async function ensureAiModeConfig() {
     if (aiConfigLoaded) return aiConfig;
     try {
-      const res = await fetch("/api/ai-search?action=config");
+      const res = await fetch("/api/ai-mode?action=config");
       if (res.ok) {
         aiConfig = await res.json();
         aiConfigLoaded = true;
-        renderInstanceControl();
       }
     } catch {
       aiConfig = null;
     }
     return aiConfig;
-  }
-
-  function renderInstanceControl() {
-    if (!aiConfig || !aiConfig.configured) {
-      aiInstanceWrap.hidden = true;
-      aiInstanceWrap.innerHTML = "";
-      return;
-    }
-
-    const instances = Array.isArray(aiConfig.instances) ? aiConfig.instances : [];
-    if (!selectedAiInstance) {
-      selectedAiInstance = aiConfig.defaultInstance || instances[0] || "";
-    }
-
-    aiInstanceWrap.hidden = false;
-    if (instances.length > 1) {
-      aiInstanceWrap.innerHTML = `
-        <select id="aiInstanceSelect" class="ai-instance-select" aria-label="Pilih instance AI Search">
-          ${instances
-            .map(
-              (inst) =>
-                `<option value="${escapeHtml(inst)}" ${
-                  inst === selectedAiInstance ? "selected" : ""
-                }>Instance: ${escapeHtml(inst)}</option>`
-            )
-            .join("")}
-        </select>
-      `;
-      document.getElementById("aiInstanceSelect")?.addEventListener("change", (e) => {
-        selectedAiInstance = e.target.value;
-        resetAiConversation(false);
-        if (currentQuery) {
-          runCloudflareAiSearch(currentQuery, false);
-        }
-      });
-    } else if (selectedAiInstance) {
-      aiInstanceWrap.innerHTML = `<span class="ai-instance-pill">Instance: ${escapeHtml(
-        selectedAiInstance
-      )}</span>`;
-    } else {
-      aiInstanceWrap.hidden = true;
-    }
   }
 
   function renderAiEmptyState(customMessage = "") {
@@ -568,16 +532,15 @@
     if (notConfigured) {
       aiThreadContainer.innerHTML = `
         <div class="ai-empty-state">
-          <h2>⚙️ Hubungkan Instance Cloudflare AI Search Anda</h2>
+          <h2>⚙️ Aktifkan Binding Workers AI</h2>
           <p>${escapeHtml(
             customMessage ||
-              aiConfig.message ||
-              "Tab ini digunakan untuk pencarian RAG & dokumen pada indeks Cloudflare AI Search milik Anda sendiri (Website, R2 Bucket, atau D1)."
+              "Tambahkan 1 binding Workers AI di proyek Cloudflare Pages Anda untuk mengaktifkan AI Overview & AI Mode."
           )}</p>
           <ol class="ai-setup-steps">
-            <li>Buka dashboard <strong>Cloudflare &rarr; AI &rarr; AI Search</strong> dan buat atau salin nama instance Anda.</li>
-            <li>Di proyek <strong>Workers &amp; Pages</strong> situs ini, buka <strong>Settings &rarr; Bindings</strong> lalu tambahkan binding <strong>Workers AI</strong> dengan nama variabel <code>AI</code>.</li>
-            <li>Tambahkan Environment Variable <code>AI_SEARCH_INSTANCE</code> berisi nama instance AI Search Anda (atau beberapa instance dipisahkan koma di <code>AI_SEARCH_INSTANCES</code>), lalu redeploy.</li>
+            <li>Buka proyek Pages ini di <strong>Cloudflare Dashboard &rarr; Settings &rarr; Bindings</strong>.</li>
+            <li>Klik <strong>+ Add &rarr; Workers AI</strong>, isi <strong>Variable name</strong> dengan <code>AI</code>, lalu <strong>Save</strong>.</li>
+            <li>Buka tab <strong>Deployments &rarr; Retry deployment</strong> agar langsung aktif.</li>
           </ol>
         </div>
       `;
@@ -586,19 +549,20 @@
 
     aiThreadContainer.innerHTML = `
       <div class="ai-empty-state">
-        <h2>✨ Cloudflare AI Search (Indeks Milik Sendiri)</h2>
+        <h2>✨ AI Mode (Hemat Kuota Web)</h2>
         <p>
-          Gunakan mode <strong>Tanya AI (RAG)</strong> untuk mendapatkan jawaban berbasis dokumen terindeks
-          beserta percakapan lanjutan, atau pilih <strong>Cari Dokumen</strong> untuk pencarian potongan
-          dokumen relevan secara langsung (Hybrid Vector + Keyword).
+          Tanyakan topik mendalam, perbandingan, coding, atau rangkuman web seperti <strong>Google AI Mode</strong>.
+          Pada mode <strong>⚡ Otomatis (Hemat)</strong>, pertanyaan umum &amp; tindak lanjut memakai kuota harian gratis
+          <strong>Cloudflare Workers AI</strong> tanpa memotong kuota Brave Search API Anda.
         </p>
       </div>
     `;
   }
 
   function resetAiConversation(renderEmpty = true) {
-    if (aiSearchAbortController) aiSearchAbortController.abort();
+    if (aiModeAbortController) aiModeAbortController.abort();
     aiChatHistory = [];
+    aiSessionSources = [];
     aiTurns = [];
     aiResetChatBtn.hidden = true;
     aiFollowupForm.hidden = true;
@@ -608,16 +572,16 @@
     }
   }
 
-  async function runCloudflareAiSearch(queryText, isFollowup = false) {
+  async function runAiMode(queryText, { isFollowup = false, forceGrounding = null } = {}) {
     const cleanQuery = (queryText || "").trim();
-    await ensureAiSearchConfig();
+    await ensureAiModeConfig();
 
     if (!cleanQuery) {
       if (!isFollowup) {
         currentQuery = "";
         searchInput.value = "";
         document.body.classList.remove("has-results");
-        document.title = "AI Search — vz.gay";
+        document.title = "AI Mode — vz.gay";
         resetAiConversation(true);
       }
       return;
@@ -627,30 +591,41 @@
     if (!isFollowup) {
       currentQuery = cleanQuery;
       searchInput.value = cleanQuery;
-      document.title = `${cleanQuery} — AI Search — search.vz.gay`;
+      document.title = `${cleanQuery} — AI Mode — search.vz.gay`;
       aiChatHistory = [];
+      aiSessionSources = [];
       aiTurns = [];
     }
 
-    if (aiSearchAbortController) aiSearchAbortController.abort();
-    aiSearchAbortController = new AbortController();
+    if (aiModeAbortController) aiModeAbortController.abort();
+    aiModeAbortController = new AbortController();
 
-    const nextMessages =
-      activeAiSubmode === "rag"
-        ? [...aiChatHistory, { role: "user", content: cleanQuery }]
-        : [{ role: "user", content: cleanQuery }];
+    const effectiveGrounding = forceGrounding || activeGrounding;
+    const nextMessages = [...aiChatHistory, { role: "user", content: cleanQuery }];
+
+    // Cek apakah bisa reuse hasil pencarian dari tab Web Search (0 kuota Brave!)
+    const canReuseFromWebTab =
+      !isFollowup &&
+      forceGrounding !== "web" &&
+      effectiveGrounding !== "ai" &&
+      lastWebResults.length > 0 &&
+      lastWebQuery.toLowerCase() === cleanQuery.toLowerCase();
+
+    const payloadSources = canReuseFromWebTab
+      ? lastWebResults.slice(0, 6)
+      : isFollowup
+        ? aiSessionSources
+        : [];
 
     aiSearchStatus.hidden = false;
-    aiSearchStatus.textContent =
-      activeAiSubmode === "rag"
-        ? `Menanyakan "${cleanQuery}" ke Cloudflare AI Search...`
-        : `Mencari dokumen relevan untuk "${cleanQuery}"...`;
+    aiSearchStatus.textContent = `Menyusun jawaban AI Mode untuk "${cleanQuery}"...`;
 
-    // Tampilkan kartu loading sementara
     const loadingId = `ai-turn-loading-${Date.now()}`;
     const loadingHtml = `
       <article class="ai-turn-card" id="${loadingId}">
-        <div class="ai-turn-question">💬 ${escapeHtml(cleanQuery)}</div>
+        <div class="ai-turn-header">
+          <div class="ai-turn-question">💬 ${escapeHtml(cleanQuery)}</div>
+        </div>
         <div class="ai-shimmer-lines">
           <div class="ai-shimmer-line w-90"></div>
           <div class="ai-shimmer-line w-75"></div>
@@ -668,16 +643,18 @@
     const startTime = performance.now();
 
     try {
-      const res = await fetch("/api/ai-search", {
+      const res = await fetch("/api/ai-mode", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           query: cleanQuery,
           messages: nextMessages,
-          mode: activeAiSubmode,
-          instance: selectedAiInstance
+          grounding: effectiveGrounding,
+          sources: payloadSources,
+          reusedFromWebTab: canReuseFromWebTab,
+          isFollowup
         }),
-        signal: aiSearchAbortController.signal
+        signal: aiModeAbortController.signal
       });
 
       const data = await res.json();
@@ -691,30 +668,38 @@
       }
 
       if (!res.ok) {
-        throw new Error(data.error || "Gagal menghubungi Cloudflare AI Search.");
+        throw new Error(data.error || "Gagal memproses jawaban di AI Mode.");
       }
 
       const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
       const sources = Array.isArray(data.sources) ? data.sources : [];
       const answer = typeof data.answer === "string" ? data.answer : "";
+      const followups = Array.isArray(data.followups) ? data.followups : [];
 
-      if (activeAiSubmode === "rag") {
-        aiChatHistory = [
-          ...nextMessages,
-          ...(answer ? [{ role: "assistant", content: answer }] : [])
-        ];
+      if (sources.length > 0) {
+        aiSessionSources = sources;
       }
+
+      aiChatHistory = [
+        ...nextMessages,
+        ...(answer ? [{ role: "assistant", content: answer }] : [])
+      ];
 
       aiTurns.push({
         question: cleanQuery,
         answer,
         sources,
-        mode: activeAiSubmode,
-        instance: data.instance || selectedAiInstance,
+        followups,
+        sourceOrigin: data.sourceOrigin || "pure_ai",
+        usedBraveQuota: Boolean(data.usedBraveQuota),
         elapsed
       });
 
-      aiSearchStatus.textContent = `Selesai dalam ${elapsed} detik • ${sources.length} sumber terindeks ditemukan`;
+      const quotaNote = data.usedBraveQuota
+        ? "Mengambil referensi web terbaru"
+        : "Hemat Kuota • 0 panggilan Brave baru";
+      aiSearchStatus.textContent = `Selesai dalam ${elapsed} detik • ${quotaNote}`;
+
       renderAiTurns();
     } catch (err) {
       if (err.name === "AbortError") return;
@@ -727,69 +712,112 @@
     }
   }
 
+  function formatOriginBadge(turn) {
+    if (turn.sourceOrigin === "reused_web" || turn.sourceOrigin === "reused_context") {
+      return { text: "⚡ Cache Web • 0 Kuota Brave", saved: true };
+    }
+    if (turn.sourceOrigin === "brave_live") {
+      return { text: "🌐 Web Live + Workers AI", saved: false };
+    }
+    return { text: "🧠 Workers AI • 0 Kuota Brave", saved: true };
+  }
+
   function renderAiTurns() {
     aiThreadContainer.innerHTML = aiTurns
-      .map((turn) => {
-        const answerSection =
-          turn.mode === "rag"
-            ? `<div class="ai-markdown">${
-                turn.answer
-                  ? renderSafeMarkdown(turn.answer, "ai", turn.sources.length)
-                  : `<p>Tidak ada jawaban teks yang dihasilkan untuk kueri ini.</p>`
-              }</div>`
+      .map((turn, turnIdx) => {
+        const badge = formatOriginBadge(turn);
+        const answerHtml = turn.answer
+          ? renderSafeMarkdown(turn.answer, "ai", turn.sources)
+          : `<p>Tidak ada jawaban teks yang dihasilkan.</p>`;
+
+        const enrichBtnHtml =
+          turn.sources.length === 0
+            ? `<button type="button" class="ai-mini-btn" data-enrich-turn="${turnIdx}">🌐 Perkaya dengan Sumber Web</button>`
             : "";
 
-        const chunksHtml =
+        const sourcesHtml =
           turn.sources.length > 0
             ? `
-              <div class="ai-chunks-section">
-                <div class="ai-chunks-heading">
-                  Dokumen &amp; Sumber Terkait (${turn.sources.length})
-                </div>
-                <div class="ai-chunks-grid">
-                  ${turn.sources
-                    .map((src, idx) => {
-                      const scoreBadge =
-                        typeof src.score === "number"
-                          ? `<span class="ai-score-badge">Skor ${(src.score * 100).toFixed(0)}%</span>`
-                          : "";
-                      const titleEl = src.url
-                        ? `<a href="${escapeHtml(src.url)}" class="ai-chunk-title" target="_blank" rel="noopener noreferrer">[${idx + 1}] ${escapeHtml(src.title)}</a>`
-                        : `<span class="ai-chunk-title">[${idx + 1}] ${escapeHtml(src.title)}</span>`;
-                      const keyLine =
-                        src.key && src.key !== src.url
-                          ? `<div class="ai-chunk-key">${escapeHtml(src.key)}</div>`
-                          : "";
-
-                      return `
-                        <div class="ai-chunk-card">
-                          <div class="ai-chunk-top">
-                            ${titleEl}
-                            ${scoreBadge}
-                          </div>
-                          ${keyLine}
-                          <p class="ai-chunk-snippet">${escapeHtml(src.snippet || "Tanpa cuplikan teks.")}</p>
-                        </div>
-                      `;
-                    })
-                    .join("")}
-                </div>
+              <div class="ai-sources-strip">
+                ${turn.sources
+                  .map(
+                    (src, idx) => `
+                    <a
+                      href="${escapeHtml(src.url)}"
+                      class="ai-source-chip"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="${escapeHtml(src.title)}"
+                    >
+                      <span class="ai-source-num">[${idx + 1}]</span>
+                      <span class="ai-source-label">${escapeHtml(src.siteName || src.title)}</span>
+                    </a>
+                  `
+                  )
+                  .join("")}
               </div>
             `
-            : `<p class="ai-setup-hint">Tidak ada potongan dokumen yang cocok di indeks ini.</p>`;
+            : enrichBtnHtml
+              ? `<div class="ai-sources-strip">${enrichBtnHtml}</div>`
+              : "";
+
+        const isLatestTurn = turnIdx === aiTurns.length - 1;
+        const followupChipsHtml =
+          isLatestTurn && turn.followups.length > 0
+            ? `
+              <div class="ai-followup-chips">
+                ${turn.followups
+                  .map(
+                    (qText) =>
+                      `<button type="button" class="ai-followup-chip" data-followup-q="${escapeHtml(
+                        qText
+                      )}">↳ ${escapeHtml(qText)}</button>`
+                  )
+                  .join("")}
+              </div>
+            `
+            : "";
 
         return `
           <article class="ai-turn-card">
-            <div class="ai-turn-question">💬 ${escapeHtml(turn.question)}</div>
-            ${answerSection}
-            ${chunksHtml}
+            <div class="ai-turn-header">
+              <div class="ai-turn-question">💬 ${escapeHtml(turn.question)}</div>
+              <span class="ai-quota-pill ${badge.saved ? "is-saved" : ""}">${escapeHtml(
+                badge.text
+              )}</span>
+            </div>
+            <div class="ai-markdown">${answerHtml}</div>
+            ${sourcesHtml}
+            ${followupChipsHtml}
           </article>
         `;
       })
       .join("");
 
+    aiThreadContainer.querySelectorAll("[data-followup-q]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const qText = btn.getAttribute("data-followup-q") || "";
+        if (qText) runAiMode(qText, { isFollowup: true });
+      });
+    });
+
+    aiThreadContainer.querySelectorAll("[data-enrich-turn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = parseInt(btn.getAttribute("data-enrich-turn") || "0", 10);
+        const targetTurn = aiTurns[idx];
+        if (!targetTurn) return;
+        // Jalankan ulang pertanyaan tersebut dengan paksaan pencarian web live
+        aiTurns.splice(idx, 1);
+        aiChatHistory.splice(Math.max(0, aiChatHistory.length - 2), 2);
+        runAiMode(targetTurn.question, {
+          isFollowup: aiTurns.length > 0,
+          forceGrounding: "web"
+        });
+      });
+    });
+
     aiResetChatBtn.hidden = aiTurns.length === 0;
-    aiFollowupForm.hidden = !(activeAiSubmode === "rag" && aiTurns.length > 0);
+    aiFollowupForm.hidden = aiTurns.length === 0;
   }
 
   // 7. Pagination Web Search
@@ -815,9 +843,8 @@
   }
 
   // 8. Routing & URL State
-  function navigate({ query = currentQuery, page = 1, tab = activeTab, aimode = activeAiSubmode }) {
+  function navigate({ query = currentQuery, page = 1, tab = activeTab }) {
     activeTab = tab === "ai" ? "ai" : "web";
-    activeAiSubmode = aimode === "search" ? "search" : "rag";
     const cleanQuery = (query || "").trim();
 
     const nextUrl = new URL(window.location.href);
@@ -826,20 +853,13 @@
       if (activeTab === "web") {
         nextUrl.searchParams.set("page", String(page));
         nextUrl.searchParams.delete("tab");
-        nextUrl.searchParams.delete("aimode");
       } else {
         nextUrl.searchParams.set("tab", "ai");
         nextUrl.searchParams.delete("page");
-        if (activeAiSubmode === "search") {
-          nextUrl.searchParams.set("aimode", "search");
-        } else {
-          nextUrl.searchParams.delete("aimode");
-        }
       }
     } else {
       nextUrl.searchParams.delete("q");
       nextUrl.searchParams.delete("page");
-      nextUrl.searchParams.delete("aimode");
       if (activeTab === "ai") {
         nextUrl.searchParams.set("tab", "ai");
       } else {
@@ -854,21 +874,30 @@
 
   function applyRoute(query, page) {
     updateTabUi();
-    updateAiSubmodeUi();
+    updateGroundingUi();
 
     if (activeTab === "ai") {
-      ensureAiSearchConfig().then(() => {
+      ensureAiModeConfig().then(() => {
         if (query) {
-          runCloudflareAiSearch(query, false);
+          runAiMode(query, { isFollowup: false });
         } else {
           document.body.classList.remove("has-results");
-          document.title = "AI Search — vz.gay";
+          document.title = "AI Mode — vz.gay";
           searchInput.value = "";
           resetAiConversation(true);
         }
       });
     } else {
       runWebSearch(query, page);
+    }
+  }
+
+  function setGroundingMode(mode) {
+    activeGrounding = mode;
+    localStorage.setItem("vz-ai-grounding", mode);
+    updateGroundingUi();
+    if (activeTab === "ai" && currentQuery) {
+      runAiMode(currentQuery, { isFollowup: false });
     }
   }
 
@@ -888,18 +917,12 @@
     navigate({ query: searchInput.value || currentQuery, page: 1, tab: "ai" });
   });
 
-  aiModeRagBtn.addEventListener("click", () => {
-    if (activeAiSubmode === "rag") return;
-    navigate({ query: searchInput.value || currentQuery, page: 1, tab: "ai", aimode: "rag" });
-  });
-
-  aiModeChunksBtn.addEventListener("click", () => {
-    if (activeAiSubmode === "search") return;
-    navigate({ query: searchInput.value || currentQuery, page: 1, tab: "ai", aimode: "search" });
-  });
+  groundingAutoBtn.addEventListener("click", () => setGroundingMode("auto"));
+  groundingWebBtn.addEventListener("click", () => setGroundingMode("web"));
+  groundingPureAiBtn.addEventListener("click", () => setGroundingMode("ai"));
 
   aiResetChatBtn.addEventListener("click", () => {
-    resetAiConversation(true);
+    navigate({ query: "", page: 1, tab: "ai" });
   });
 
   aiFollowupForm.addEventListener("submit", (e) => {
@@ -907,7 +930,7 @@
     const text = aiFollowupInput.value.trim();
     if (!text) return;
     aiFollowupInput.value = "";
-    runCloudflareAiSearch(text, true);
+    runAiMode(text, { isFollowup: true });
   });
 
   brandHome.addEventListener("click", (e) => {
@@ -918,14 +941,12 @@
   window.addEventListener("popstate", () => {
     const params = new URLSearchParams(window.location.search);
     activeTab = params.get("tab") === "ai" ? "ai" : "web";
-    activeAiSubmode = params.get("aimode") === "search" ? "search" : "rag";
     applyRoute(params.get("q") || "", parseInt(params.get("page") || "1", 10));
   });
 
-  // Inisialisasi saat halaman pertama kali dibuka
+  // Inisialisasi awal
   const initialParams = new URLSearchParams(window.location.search);
   activeTab = initialParams.get("tab") === "ai" ? "ai" : "web";
-  activeAiSubmode = initialParams.get("aimode") === "search" ? "search" : "rag";
   applyRoute(
     initialParams.get("q") || "",
     parseInt(initialParams.get("page") || "1", 10)

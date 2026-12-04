@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Search — vz.gay</title>
-  <meta name="description" content="Mesin pencari web independen dengan AI Overview & Cloudflare AI Search di search.vz.gay" />
+  <meta name="description" content="Mesin pencari web independen dengan AI Overview & AI Mode di search.vz.gay" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261204" />
+  <link rel="stylesheet" href="/css/style.css?v=20261204b" />
   <link
     rel="search"
     type="application/opensearchdescription+xml"
@@ -79,8 +79,7 @@
             role="tab"
             aria-selected="false"
           >
-            ✨ AI Search
-            <span class="tab-pill">RAG</span>
+            ✨ AI Mode
           </button>
         </div>
 
@@ -93,32 +92,42 @@
           <nav id="pagination" class="pagination" aria-label="Navigasi Halaman" hidden></nav>
         </div>
 
-        <!-- Tampilan Khusus Instance Cloudflare AI Search -->
-        <div id="aiSearchView" class="ai-search-view" hidden>
+        <!-- Tampilan Google-style AI Mode (Workers AI + Hemat Kuota Web) -->
+        <div id="aiModeView" class="ai-search-view" hidden>
           <div class="ai-search-toolbar">
-            <div class="ai-submode-group" role="group" aria-label="Tipe kueri AI Search">
+            <div class="ai-submode-group" role="group" aria-label="Sumber Konteks AI Mode">
               <button
                 type="button"
                 class="ai-submode-btn is-active"
-                data-aimode="rag"
-                id="aiModeRagBtn"
+                data-grounding="auto"
+                id="groundingAutoBtn"
+                title="Hemat kuota Brave: otomatis pakai Workers AI gratis kecuali butuh data web terbaru"
               >
-                ✨ Tanya AI (RAG)
+                ⚡ Otomatis (Hemat)
               </button>
               <button
                 type="button"
                 class="ai-submode-btn"
-                data-aimode="search"
-                id="aiModeChunksBtn"
+                data-grounding="web"
+                id="groundingWebBtn"
+                title="Selalu ambil referensi terbaru dari pencarian web"
               >
-                📄 Cari Dokumen
+                🌐 Web Live
+              </button>
+              <button
+                type="button"
+                class="ai-submode-btn"
+                data-grounding="ai"
+                id="groundingPureAiBtn"
+                title="100% pakai kuota gratis Cloudflare Workers AI tanpa menyentuh kuota Brave Search"
+              >
+                🧠 Murni AI (0 Kuota Web)
               </button>
             </div>
 
             <div class="ai-toolbar-right">
-              <div id="aiInstanceWrap" class="ai-instance-wrap" hidden></div>
               <button type="button" id="aiResetChatBtn" class="ai-ghost-btn" hidden>
-                Reset Percakapan
+                Percakapan Baru
               </button>
             </div>
           </div>
@@ -131,10 +140,10 @@
               type="text"
               id="aiFollowupInput"
               class="ai-followup-input"
-              placeholder="Tanyakan lanjutan berdasarkan dokumen..."
+              placeholder="Tanyakan lebih lanjut di AI Mode..."
               autocomplete="off"
             />
-            <button type="submit" class="ai-followup-submit">Tanya</button>
+            <button type="submit" class="ai-followup-submit">Kirim</button>
           </form>
         </div>
       </section>
@@ -143,7 +152,7 @@
     <footer class="footer">
       <p>
         &copy; 2026 <strong>search.vz.gay</strong> &bull; Powered by Brave Search Index &amp;
-        Cloudflare AI
+        Cloudflare Workers AI
       </p>
       <div class="footer-actions">
         <details class="search-engine-help">
@@ -214,10 +223,9 @@
           <div class="changelog-content footer-panel-content">
             <h2>Terbaru v1.2.0</h2>
             <p>
-              <strong>Cloudflare AI Search &amp; AI Overview:</strong> ringkasan otomatis berbasis
-              Workers AI beserta sitasi sumber di halaman pertama hasil pencarian web (dengan tombol
-              On/Off), serta tab khusus <em>AI Search</em> untuk pencarian RAG &amp; tanya-jawab pada
-              indeks dokumen/website milik sendiri.
+              <strong>AI Overview &amp; AI Mode:</strong> ringkasan cepat berbasis Cloudflare Workers AI
+              di halaman pertama hasil pencarian web (dengan tombol On/Off), serta tab <em>AI Mode</em>
+              ala Google AI Mode untuk percakapan mendalam hemat kuota Brave Search.
             </p>
             <h2>v1.1.0</h2>
             <p>
@@ -236,6 +244,6 @@
     </footer>
   </div>
 
-  <script src="/js/app.js?v=20261204" defer></script>
+  <script src="/js/app.js?v=20261204b" defer></script>
 </body>
 </html>
