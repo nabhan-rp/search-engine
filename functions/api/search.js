@@ -1,4 +1,4 @@
-const USER_AGENT = "VZSearch/1.3 (+https://search.vz.gay)";
+const USER_AGENT = "VZSearch/1.3 (+https://search.vz.gay; mailto:search@vz.gay)";
 
 const SHOPPING_SITES_QUERY =
   "(site:tokopedia.com OR site:shopee.co.id OR site:blibli.com OR site:lazada.co.id OR site:bukalapak.com OR site:amazon.com OR site:ebay.com)";
@@ -303,14 +303,20 @@ async function handleBraveShoppingSearch(query, page, apiKey) {
     const rawResults = data.web?.results || [];
     const results = rawResults.map((item) => {
       const domain = extractDomain(item.url || "");
-      const priceMatch = String(item.description || item.title || "").match(
+      const store = detectMarketplaceName(domain, item.profile?.name);
+      const rawDesc = String(item.description || "").trim();
+      const description =
+        !rawDesc || /we cannot provide a description for this page/i.test(rawDesc)
+          ? `Lihat detail produk, foto, ulasan, dan harga terbaru di ${store}.`
+          : rawDesc;
+      const priceMatch = `${item.title || ""} ${description}`.match(
         /(Rp[\s.]?\d[\d.,]*|\$\s?\d[\d.,]*)/i
       );
       return {
         title: item.title || "",
         url: item.url || "",
-        description: item.description || "",
-        store: detectMarketplaceName(domain, item.profile?.name),
+        description,
+        store,
         domain,
         favicon: item.profile?.img || item.meta_url?.favicon || "",
         thumbnail: item.thumbnail?.src || "",
@@ -336,19 +342,75 @@ async function handleBraveShoppingSearch(query, page, apiKey) {
   }
 }
 
-// 6. MUSIC SEARCH (iTunes Public API — 0 Kuota Brave, 60 lagu per halaman!)
+// 6. MUSIC SEARCH (Deezer Public API utama + fallback iTunes & MusicBrainz — 0 Kuota Brave!)
 async function handleMusicSearch(query, page) {
-  const perPage = 60;
+  const perPage = 50;
   const offset = (page - 1) * perPage;
-  const itunesUrl = new URL("https://itunes.apple.com/search");
-  itunesUrl.searchParams.set("term", query);
-  itunesUrl.searchParams.set("media", "music");
-  itunesUrl.searchParams.set("entity", "song");
-  itunesUrl.searchParams.set("country", "ID");
-  itunesUrl.searchParams.set("limit", String(perPage));
-  itunesUrl.searchParams.set("offset", String(offset));
 
+  // Jalur 1: Deezer Public API (bebas limit IP Cloudflare, ada preview MP3 30 detik & cover HD)
   try {
+    const deezerUrl = new URL("https://api.deezer.com/search");
+    deezerUrl.searchParams.set("q", query);
+    deezerUrl.searchParams.set("limit", String(perPage));
+    deezerUrl.searchParams.set("index", String(offset));
+
+    const res = await fetch(deezerUrl.toString(), {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": USER_AGENT
+      },
+      cf: {
+        cacheEverything: true,
+        cacheTtl: 3600
+      }
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      if (!data?.error && Array.isArray(data?.data)) {
+        const rawResults = data.data;
+        const results = rawResults.map((track) => ({
+          title: track.title || "Tanpa Judul",
+          artist: track.artist?.name || "Artis Tidak Diketahui",
+          album: track.album?.title || "",
+          artwork: track.album?.cover_medium || track.album?.cover_big || track.album?.cover || "",
+          previewUrl: track.preview || "",
+          appleUrl: track.link || "",
+          genre: "Deezer",
+          duration: formatDurationSec(track.duration),
+          year: ""
+        }));
+
+        return jsonResponse(
+          {
+            type: "music",
+            provider: "deezer",
+            query,
+            page,
+            perPage,
+            usedBraveQuota: false,
+            hasMore: Boolean(data.next) || rawResults.length >= perPage,
+            results
+          },
+          200,
+          { "Cache-Control": "public, max-age=1800" }
+        );
+      }
+    }
+  } catch {
+    // Lanjut ke fallback iTunes / MusicBrainz
+  }
+
+  // Jalur 2: Fallback iTunes Public API
+  try {
+    const itunesUrl = new URL("https://itunes.apple.com/search");
+    itunesUrl.searchParams.set("term", query);
+    itunesUrl.searchParams.set("media", "music");
+    itunesUrl.searchParams.set("entity", "song");
+    itunesUrl.searchParams.set("country", "ID");
+    itunesUrl.searchParams.set("limit", String(perPage));
+    itunesUrl.searchParams.set("offset", String(offset));
+
     const res = await fetch(itunesUrl.toString(), {
       headers: {
         Accept: "application/json",
@@ -360,41 +422,104 @@ async function handleMusicSearch(query, page) {
       }
     });
 
-    if (!res.ok) {
-      return jsonResponse({ error: `Music API Error (${res.status})` }, 502);
+    if (res.ok) {
+      const data = await res.json();
+      const rawResults = Array.isArray(data.results) ? data.results : [];
+      const results = rawResults.map((track) => ({
+        title: track.trackName || "Tanpa Judul",
+        artist: track.artistName || "Artis Tidak Diketahui",
+        album: track.collectionName || "",
+        artwork: (track.artworkUrl100 || "").replace("100x100bb", "300x300bb"),
+        previewUrl: track.previewUrl || "",
+        appleUrl: track.trackViewUrl || track.collectionViewUrl || "",
+        genre: track.primaryGenreName || "",
+        duration: formatDurationMs(track.trackTimeMillis),
+        year: track.releaseDate ? String(track.releaseDate).slice(0, 4) : ""
+      }));
+
+      return jsonResponse(
+        {
+          type: "music",
+          provider: "itunes",
+          query,
+          page,
+          perPage,
+          usedBraveQuota: false,
+          hasMore: rawResults.length >= perPage,
+          results
+        },
+        200,
+        { "Cache-Control": "public, max-age=1800" }
+      );
     }
-
-    const data = await res.json();
-    const rawResults = Array.isArray(data.results) ? data.results : [];
-
-    const results = rawResults.map((track) => ({
-      title: track.trackName || "Tanpa Judul",
-      artist: track.artistName || "Artis Tidak Diketahui",
-      album: track.collectionName || "",
-      artwork: (track.artworkUrl100 || "").replace("100x100bb", "300x300bb"),
-      previewUrl: track.previewUrl || "",
-      appleUrl: track.trackViewUrl || track.collectionViewUrl || "",
-      genre: track.primaryGenreName || "",
-      duration: formatDurationMs(track.trackTimeMillis),
-      year: track.releaseDate ? String(track.releaseDate).slice(0, 4) : ""
-    }));
-
-    return jsonResponse(
-      {
-        type: "music",
-        query,
-        page,
-        perPage,
-        usedBraveQuota: false,
-        hasMore: rawResults.length >= perPage,
-        results
-      },
-      200,
-      { "Cache-Control": "public, max-age=1800" }
-    );
-  } catch (err) {
-    return jsonResponse({ error: "Gagal memuat pencarian musik.", detail: err.message }, 502);
+  } catch {
+    // Lanjut ke fallback MusicBrainz
   }
+
+  // Jalur 3: Fallback MusicBrainz Open Database
+  try {
+    const mbUrl = new URL("https://musicbrainz.org/ws/2/recording/");
+    mbUrl.searchParams.set("query", query);
+    mbUrl.searchParams.set("fmt", "json");
+    mbUrl.searchParams.set("limit", "40");
+    mbUrl.searchParams.set("offset", String(offset));
+
+    const res = await fetch(mbUrl.toString(), {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": USER_AGENT
+      },
+      cf: {
+        cacheEverything: true,
+        cacheTtl: 3600
+      }
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const rawRecs = Array.isArray(data.recordings) ? data.recordings : [];
+      const results = rawRecs.map((rec) => ({
+        title: rec.title || "Tanpa Judul",
+        artist:
+          rec["artist-credit"]
+            ?.map((c) => c.name || c.artist?.name)
+            .filter(Boolean)
+            .join(", ") || "Artis Tidak Diketahui",
+        album: rec.releases?.[0]?.title || "",
+        artwork: "",
+        previewUrl: "",
+        appleUrl: rec.id ? `https://musicbrainz.org/recording/${rec.id}` : "",
+        genre: "MusicBrainz",
+        duration: formatDurationMs(rec.length),
+        year: rec["first-release-date"] ? String(rec["first-release-date"]).slice(0, 4) : ""
+      }));
+
+      return jsonResponse(
+        {
+          type: "music",
+          provider: "musicbrainz",
+          query,
+          page,
+          perPage: 40,
+          usedBraveQuota: false,
+          hasMore: rawRecs.length >= 40,
+          results
+        },
+        200,
+        { "Cache-Control": "public, max-age=1800" }
+      );
+    }
+  } catch {
+    // Abaikan jika semua gagal
+  }
+
+  return jsonResponse(
+    {
+      error:
+        "Server katalog musik publik sedang sibuk sementara. Silakan coba lagi sebentar atau gunakan pintasan Spotify / YouTube Music di atas."
+    },
+    502
+  );
 }
 
 // 7. MAPS / LOKASI SEARCH (OpenStreetMap Nominatim — 0 Kuota Brave, maksimal 40 lokasi!)
@@ -459,72 +584,36 @@ async function handleMapsSearch(query) {
   }
 }
 
-// 8. SCIENCE, JURNAL & ENSIKLOPEDIA (Wikipedia + OpenAlex — 0 Kuota Brave, 50 jurnal/halaman!)
+// 8. SCIENCE, JURNAL & ENSIKLOPEDIA (Wikipedia + Crossref Polite Pool + fallback Europe PMC — 0 Kuota Brave!)
 async function handleScienceSearch(query, page) {
   const perPage = 50;
-  const openAlexUrl = new URL("https://api.openalex.org/works");
-  openAlexUrl.searchParams.set("search", query);
-  openAlexUrl.searchParams.set("per-page", String(perPage));
-  openAlexUrl.searchParams.set("page", String(page));
+  const offset = (page - 1) * perPage;
 
   try {
-    const [wikiCard, worksRes] = await Promise.all([
+    const [wikiCard, scholarly] = await Promise.all([
       page === 1 ? fetchWikipediaSummary(query) : Promise.resolve(null),
-      fetch(openAlexUrl.toString(), {
-        headers: {
-          Accept: "application/json",
-          "User-Agent": USER_AGENT
-        },
-        cf: {
-          cacheEverything: true,
-          cacheTtl: 7200
-        }
-      })
+      fetchScholarlyWorks(query, perPage, offset, page)
     ]);
 
-    if (!worksRes.ok) {
-      return jsonResponse({ error: `Science API Error (${worksRes.status})` }, 502);
+    let results = scholarly.results;
+    let hasMore = scholarly.hasMore;
+
+    // Jika penyedia jurnal tidak mengembalikan hasil, tetap tampilkan artikel Wikipedia agar tidak error
+    if (results.length === 0 && page === 1) {
+      results = await fetchWikipediaArticles(query);
+      hasMore = false;
     }
-
-    const worksData = await worksRes.json();
-    const rawWorks = Array.isArray(worksData.results) ? worksData.results : [];
-
-    const results = rawWorks.map((work) => {
-      const authors = Array.isArray(work.authorships)
-        ? work.authorships
-            .slice(0, 4)
-            .map((a) => a.author?.display_name)
-            .filter(Boolean)
-            .join(", ")
-        : "";
-      const venue =
-        work.primary_location?.source?.display_name || work.type_crossref || "Publikasi Ilmiah";
-      const primaryUrl =
-        work.primary_location?.landing_page_url || work.doi || work.id || "";
-      const pdfUrl = work.open_access?.oa_url || work.primary_location?.pdf_url || "";
-
-      return {
-        title: work.display_name || work.title || "Tanpa Judul",
-        url: primaryUrl,
-        pdfUrl,
-        authors,
-        year: work.publication_year || null,
-        citedBy: work.cited_by_count ?? 0,
-        venue,
-        isOpenAccess: Boolean(work.open_access?.is_oa),
-        snippet: reconstructAbstract(work.abstract_inverted_index)
-      };
-    });
 
     return jsonResponse(
       {
         type: "science",
+        provider: scholarly.provider,
         query,
         page,
         perPage,
         usedBraveQuota: false,
         wiki: wikiCard,
-        hasMore: rawWorks.length >= perPage,
+        hasMore,
         results
       },
       200,
@@ -536,6 +625,182 @@ async function handleScienceSearch(query, page) {
       502
     );
   }
+}
+
+async function fetchScholarlyWorks(query, perPage, offset, page) {
+  // Jalur 1: Crossref REST API (Polite Pool — 100% gratis tanpa API key, mencakup jurnal Indonesia/OJS & global!)
+  try {
+    const crossrefUrl = new URL("https://api.crossref.org/works");
+    crossrefUrl.searchParams.set("query", query);
+    crossrefUrl.searchParams.set("rows", String(perPage));
+    crossrefUrl.searchParams.set("offset", String(offset));
+    crossrefUrl.searchParams.set("mailto", "search@vz.gay");
+
+    const res = await fetch(crossrefUrl.toString(), {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": USER_AGENT
+      },
+      cf: {
+        cacheEverything: true,
+        cacheTtl: 7200
+      }
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const rawItems = Array.isArray(data?.message?.items) ? data.message.items : [];
+      const results = rawItems.map((item) => {
+        const title = Array.isArray(item.title) ? item.title[0] : item.title || "Tanpa Judul";
+        const authors = Array.isArray(item.author)
+          ? item.author
+              .slice(0, 4)
+              .map((a) => [a.given, a.family].filter(Boolean).join(" ") || a.name)
+              .filter(Boolean)
+              .join(", ")
+          : "";
+        const venue =
+          (Array.isArray(item["container-title"]) ? item["container-title"][0] : "") ||
+          item.publisher ||
+          item.type ||
+          "Publikasi Ilmiah";
+        const year =
+          item.issued?.["date-parts"]?.[0]?.[0] ||
+          item.published?.["date-parts"]?.[0]?.[0] ||
+          item.created?.["date-parts"]?.[0]?.[0] ||
+          null;
+        const pdfLink = Array.isArray(item.link)
+          ? item.link.find((l) => String(l["content-type"] || "").includes("pdf"))?.URL || ""
+          : "";
+        const primaryUrl = item.URL || (item.DOI ? `https://doi.org/${item.DOI}` : "");
+
+        return {
+          title: cleanJatsText(title),
+          url: primaryUrl,
+          pdfUrl: pdfLink,
+          authors,
+          year,
+          citedBy: typeof item["is-referenced-by-count"] === "number" ? item["is-referenced-by-count"] : 0,
+          venue,
+          isOpenAccess: Boolean(pdfLink),
+          snippet: cleanJatsText(item.abstract || "").slice(0, 360)
+        };
+      });
+
+      const totalResults = data?.message?.["total-results"] ?? 0;
+      return {
+        provider: "crossref",
+        results,
+        hasMore: offset + rawItems.length < totalResults && page < 10
+      };
+    }
+  } catch {
+    // Lanjut ke fallback Europe PMC
+  }
+
+  // Jalur 2: Fallback Europe PMC REST API (Gratis, tanpa API key)
+  try {
+    const epmcUrl = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
+    epmcUrl.searchParams.set("query", query);
+    epmcUrl.searchParams.set("format", "json");
+    epmcUrl.searchParams.set("resultType", "core");
+    epmcUrl.searchParams.set("pageSize", String(perPage));
+    epmcUrl.searchParams.set("page", String(page));
+
+    const res = await fetch(epmcUrl.toString(), {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": USER_AGENT
+      },
+      cf: {
+        cacheEverything: true,
+        cacheTtl: 7200
+      }
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const rawItems = Array.isArray(data?.resultList?.result) ? data.resultList.result : [];
+      const results = rawItems.map((item) => {
+        const pdfUrl =
+          item.fullTextUrlList?.fullTextUrl?.find((u) => u.documentStyle === "pdf")?.url || "";
+        const primaryUrl =
+          item.doi
+            ? `https://doi.org/${item.doi}`
+            : item.pmid
+              ? `https://europepmc.org/article/MED/${item.pmid}`
+              : item.id
+                ? `https://europepmc.org/article/${item.source || "PPR"}/${item.id}`
+                : "";
+
+        return {
+          title: cleanJatsText(item.title || "Tanpa Judul"),
+          url: primaryUrl,
+          pdfUrl,
+          authors: item.authorString || "",
+          year: item.pubYear ? parseInt(item.pubYear, 10) : null,
+          citedBy: typeof item.citedByCount === "number" ? item.citedByCount : 0,
+          venue: item.journalTitle || item.source || "Europe PMC",
+          isOpenAccess: item.isOpenAccess === "Y",
+          snippet: cleanJatsText(item.abstractText || "").slice(0, 360)
+        };
+      });
+
+      return {
+        provider: "europepmc",
+        results,
+        hasMore: rawItems.length >= perPage && page < 10
+      };
+    }
+  } catch {
+    // Abaikan jika fallback gagal
+  }
+
+  return { provider: "wikipedia", results: [], hasMore: false };
+}
+
+async function fetchWikipediaArticles(query) {
+  for (const lang of ["id", "en"]) {
+    try {
+      const searchUrl = new URL(`https://${lang}.wikipedia.org/w/api.php`);
+      searchUrl.searchParams.set("action", "query");
+      searchUrl.searchParams.set("list", "search");
+      searchUrl.searchParams.set("srsearch", query);
+      searchUrl.searchParams.set("srlimit", "15");
+      searchUrl.searchParams.set("format", "json");
+
+      const res = await fetch(searchUrl.toString(), {
+        headers: { "User-Agent": USER_AGENT },
+        cf: { cacheEverything: true, cacheTtl: 86400 }
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const hits = data?.query?.search || [];
+      if (hits.length > 0) {
+        return hits.map((hit) => ({
+          title: hit.title,
+          url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(hit.title)}`,
+          pdfUrl: "",
+          authors: "Kontributor Wikipedia",
+          year: hit.timestamp ? parseInt(String(hit.timestamp).slice(0, 4), 10) : null,
+          citedBy: 0,
+          venue: `Wikipedia (${lang.toUpperCase()})`,
+          isOpenAccess: true,
+          snippet: cleanJatsText(hit.snippet || "")
+        }));
+      }
+    } catch {
+      // Coba bahasa berikutnya
+    }
+  }
+  return [];
+}
+
+function cleanJatsText(raw) {
+  return String(raw || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 async function fetchWikipediaSummary(query) {
@@ -582,21 +847,6 @@ async function fetchWikipediaSummary(query) {
     }
   }
   return null;
-}
-
-function reconstructAbstract(invertedIndex) {
-  if (!invertedIndex || typeof invertedIndex !== "object") return "";
-  const words = [];
-  for (const [word, positions] of Object.entries(invertedIndex)) {
-    if (!Array.isArray(positions)) continue;
-    for (const pos of positions) {
-      if (typeof pos === "number" && pos < 90) {
-        words[pos] = word;
-      }
-    }
-  }
-  const text = words.filter(Boolean).join(" ").trim();
-  return text.length > 360 ? `${text.slice(0, 360)}...` : text;
 }
 
 async function fetchBraveJson(targetUrl, apiKey, cacheTtl = 600) {
@@ -672,6 +922,13 @@ function detectMarketplaceName(domain, fallbackName) {
   if (d.includes("amazon")) return "Amazon";
   if (d.includes("ebay")) return "eBay";
   return fallbackName || domain;
+}
+
+function formatDurationSec(sec) {
+  if (typeof sec !== "number" || sec <= 0) return "";
+  const mins = Math.floor(sec / 60);
+  const rem = String(Math.round(sec % 60)).padStart(2, "0");
+  return `${mins}:${rem}`;
 }
 
 function formatDurationMs(ms) {
