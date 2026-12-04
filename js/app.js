@@ -424,7 +424,7 @@
           return `
             <article class="image-card" data-img-index="${idx}">
               <div class="image-thumb-wrap">
-                <img src="${escapeHtml(img.thumbnail || img.imageUrl)}" alt="${escapeHtml(img.title)}" loading="lazy" />
+                <img src="${escapeHtml(img.thumbnail || img.imageUrl)}" alt="${escapeHtml(img.title)}" loading="lazy" decoding="async" />
                 ${dims}
               </div>
               <div class="image-caption">

@@ -5,8 +5,8 @@ Mesin pencari web independen berbasis **Cloudflare Pages + Pages Functions**, **
 ## Fitur Utama
 
 - **🌐 Web Search (`GET /api/search?type=web`)** — Pencarian web 20 situs/halaman via Brave Search API lengkap dengan *spellcheck* ("Did you mean") dan *pagination*.
-- **🖼️ Gambar, 📰 Berita, 🎬 Video, & 🛒 Belanja (`type=images|news|videos|shopping`)** — Galeri 60 gambar lengkap modal *Lightbox*, 30 berita terkini dengan penanda *BREAKING*, grid video berdurasi, serta pencarian produk *marketplace* Indonesia & global (Tokopedia, Shopee, Blibli, Lazada, Amazon, eBay).
-- **🎵 Musik, 🗺️ Peta, & 📚 Ilmu (`type=music|maps|science` — 0 Kuota Brave)** — Pencarian lagu + putar cuplikan audio 30 detik (iTunes Open API), peta lokasi interaktif (OpenStreetMap Nominatim + tautan Google Maps), serta ringkasan Wikipedia + jurnal riset akademik *Open Access* (OpenAlex).
+- **🖼️ Gambar, 📰 Berita, 🎬 Video, & 🛒 Belanja (`type=images|news|videos|shopping`)** — Galeri **200 gambar** sekaligus lengkap modal *Lightbox*, **50 berita** terkini dengan penanda *BREAKING*, **50 video** berdurasi, serta **20 produk** *marketplace* Indonesia & global per 1 kuota request.
+- **🎵 Musik, 🗺️ Peta, & 📚 Ilmu (`type=music|maps|science` — 0 Kuota Brave)** — **60 lagu** + putar cuplikan audio 30 detik (iTunes Open API), **40 titik lokasi** peta interaktif (OpenStreetMap Nominatim + tautan Google Maps), serta ringkasan Wikipedia + **50 jurnal** riset akademik *Open Access* (OpenAlex).
 - **✨ AI Overview Otomatis (`POST /api/ai-overview`)** — Merangkum hasil halaman pertama menggunakan **Cloudflare Workers AI** (`@cf/meta/llama-3.1-8b-instruct-fast`) lengkap dengan sitasi sumber klik (`[1]`, `[2]`), cache edge 10 menit, tombol *Lanjut di AI Mode*, serta tombol **On/Off** di header.
 - **✨ AI Mode (`POST /api/ai-mode`)** — Pengalaman tanya-jawab mendalam ala *Google AI Mode* berbasis `@cf/meta/llama-3.3-70b-instruct-fp8-fast` dengan **penghemat kuota pintar Brave Search**:
   - **Reuse Otomatis (0 Kuota Brave):** Berpindah dari tab *Web Search* ke *AI Mode* atau mengajukan pertanyaan lanjutan (*follow-up*) menggunakan konteks yang sudah ada tanpa memotong kuota Brave baru.

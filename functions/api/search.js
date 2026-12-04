@@ -127,11 +127,11 @@ async function handleBraveWebSearch(query, page, env) {
   }
 }
 
-// 2. IMAGE SEARCH (Brave /res/v1/images/search — 60 gambar dalam 1 request, tanpa offset!)
+// 2. IMAGE SEARCH (Brave /res/v1/images/search — maksimal 200 gambar dalam 1 request, tanpa offset!)
 async function handleBraveImagesSearch(query, apiKey) {
   const braveUrl = new URL("https://api.search.brave.com/res/v1/images/search");
   braveUrl.searchParams.set("q", query);
-  braveUrl.searchParams.set("count", "60");
+  braveUrl.searchParams.set("count", "200");
   braveUrl.searchParams.set("safesearch", "strict");
 
   try {
@@ -172,9 +172,9 @@ async function handleBraveImagesSearch(query, apiKey) {
   }
 }
 
-// 3. NEWS SEARCH (Brave /res/v1/news/search — 30 berita per halaman)
+// 3. NEWS SEARCH (Brave /res/v1/news/search — maksimal 50 berita per halaman)
 async function handleBraveNewsSearch(query, page, apiKey) {
-  const perPage = 30;
+  const perPage = 50;
   const offset = Math.min(9, page - 1);
   const braveUrl = new URL("https://api.search.brave.com/res/v1/news/search");
   braveUrl.searchParams.set("q", query);
@@ -203,13 +203,18 @@ async function handleBraveNewsSearch(query, page, apiKey) {
       thumbnail: item.thumbnail?.src || ""
     }));
 
+    const hasMore =
+      (typeof data.query?.more_results_available === "boolean"
+        ? data.query.more_results_available
+        : rawResults.length >= 40) && offset < 9;
+
     return jsonResponse(
       {
         type: "news",
         query,
         page,
         perPage,
-        hasMore: rawResults.length >= perPage && offset < 9,
+        hasMore,
         results
       },
       200,
@@ -220,9 +225,9 @@ async function handleBraveNewsSearch(query, page, apiKey) {
   }
 }
 
-// 4. VIDEO SEARCH (Brave /res/v1/videos/search — 24 video per halaman)
+// 4. VIDEO SEARCH (Brave /res/v1/videos/search — maksimal 50 video per halaman)
 async function handleBraveVideosSearch(query, page, apiKey) {
-  const perPage = 20;
+  const perPage = 50;
   const offset = Math.min(9, page - 1);
   const braveUrl = new URL("https://api.search.brave.com/res/v1/videos/search");
   braveUrl.searchParams.set("q", query);
@@ -252,13 +257,18 @@ async function handleBraveVideosSearch(query, page, apiKey) {
       publisher: item.video?.publisher || item.meta_url?.netloc || extractDomain(item.url || "")
     }));
 
+    const hasMore =
+      (typeof data.query?.more_results_available === "boolean"
+        ? data.query.more_results_available
+        : rawResults.length >= 40) && offset < 9;
+
     return jsonResponse(
       {
         type: "videos",
         query,
         page,
         perPage,
-        hasMore: rawResults.length >= perPage && offset < 9,
+        hasMore,
         results
       },
       200,
@@ -326,9 +336,9 @@ async function handleBraveShoppingSearch(query, page, apiKey) {
   }
 }
 
-// 6. MUSIC SEARCH (iTunes Public API — 0 Kuota Brave, lengkap preview audio 30 detik!)
+// 6. MUSIC SEARCH (iTunes Public API — 0 Kuota Brave, 60 lagu per halaman!)
 async function handleMusicSearch(query, page) {
-  const perPage = 24;
+  const perPage = 60;
   const offset = (page - 1) * perPage;
   const itunesUrl = new URL("https://itunes.apple.com/search");
   itunesUrl.searchParams.set("term", query);
@@ -387,13 +397,13 @@ async function handleMusicSearch(query, page) {
   }
 }
 
-// 7. MAPS / LOKASI SEARCH (OpenStreetMap Nominatim — 0 Kuota Brave!)
+// 7. MAPS / LOKASI SEARCH (OpenStreetMap Nominatim — 0 Kuota Brave, maksimal 40 lokasi!)
 async function handleMapsSearch(query) {
   const osmUrl = new URL("https://nominatim.openstreetmap.org/search");
   osmUrl.searchParams.set("q", query);
   osmUrl.searchParams.set("format", "jsonv2");
   osmUrl.searchParams.set("addressdetails", "1");
-  osmUrl.searchParams.set("limit", "12");
+  osmUrl.searchParams.set("limit", "40");
   osmUrl.searchParams.set("accept-language", "id,en");
 
   try {
@@ -449,9 +459,9 @@ async function handleMapsSearch(query) {
   }
 }
 
-// 8. SCIENCE, JURNAL & ENSIKLOPEDIA (Wikipedia + OpenAlex — 0 Kuota Brave!)
+// 8. SCIENCE, JURNAL & ENSIKLOPEDIA (Wikipedia + OpenAlex — 0 Kuota Brave, 50 jurnal/halaman!)
 async function handleScienceSearch(query, page) {
-  const perPage = 15;
+  const perPage = 50;
   const openAlexUrl = new URL("https://api.openalex.org/works");
   openAlexUrl.searchParams.set("search", query);
   openAlexUrl.searchParams.set("per-page", String(perPage));
