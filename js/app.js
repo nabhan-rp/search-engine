@@ -310,9 +310,10 @@
 
       statusBar.textContent = `Menampilkan ${items.length} hasil teratas (Halaman ${page}) dalam ${elapsed} detik`;
 
+      const perPage = data.perPage || 20;
       resultsContainer.innerHTML = items
         .map((item, idx) => {
-          const rankNum = (page - 1) * 10 + idx + 1;
+          const rankNum = (page - 1) * perPage + idx + 1;
           const safeUrl = escapeHtml(item.url);
           const safeTitle = escapeHtml(item.title);
           const safeSite = escapeHtml(item.siteName);

@@ -12,10 +12,11 @@ export async function onRequestGet(context) {
     return jsonResponse({ error: "BRAVE_API_KEY belum diatur di Environment Variables Cloudflare." }, 500);
   }
 
+  const perPage = 20;
   const offset = page - 1;
   const braveUrl = new URL("https://api.search.brave.com/res/v1/web/search");
   braveUrl.searchParams.set("q", query);
-  braveUrl.searchParams.set("count", "10");
+  braveUrl.searchParams.set("count", String(perPage));
   braveUrl.searchParams.set("offset", String(offset));
 
   try {
@@ -69,6 +70,7 @@ export async function onRequestGet(context) {
       {
         query,
         page,
+        perPage,
         spellcheckSuggestion,
         hasMore: Boolean(data.query?.more_results_available),
         results
