@@ -85,7 +85,7 @@ function inspectAiModeConfig(env) {
 
   return {
     configured,
-    model: (env.WORKERS_AI_CHAT_MODEL || env.WORKERS_AI_MODEL || DEFAULT_AI_MODE_MODEL).trim(),
+    model: (env.WORKERS_AI_CHAT_MODEL || DEFAULT_AI_MODE_MODEL).trim(),
     hasBraveKey: Boolean(env.BRAVE_API_KEY)
   };
 }

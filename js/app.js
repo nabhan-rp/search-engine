@@ -362,7 +362,7 @@
       <div class="ai-overview-header">
         <div class="ai-overview-title">
           <span>✨ AI Overview</span>
-          <span class="ai-badge">Workers AI</span>
+          <span class="ai-badge">Llama 8B Fast</span>
         </div>
       </div>
       <div class="ai-shimmer-lines" aria-label="Menyusun ringkasan AI...">
@@ -412,7 +412,7 @@
 
       const sources = Array.isArray(data.sources) ? data.sources : topSources;
       const formattedHtml = renderSafeMarkdown(data.answer, "web", sources);
-      const modelBadge = data.cached ? "Workers AI • Cached" : "Workers AI";
+      const modelBadge = data.cached ? "Llama 8B • Cached" : "Llama 8B Fast";
 
       const chipsHtml = sources
         .map(
@@ -444,12 +444,19 @@
           </div>
         </div>
         <div class="ai-markdown" id="aiOverviewBody">${formattedHtml}</div>
-        <div class="ai-sources-strip">
-          ${chipsHtml}
-          <button type="button" class="ai-dive-btn" id="diveAiModeBtn">
-            ✨ Lanjut di AI Mode &rarr;
+        ${chipsHtml ? `<div class="ai-sources-strip">${chipsHtml}</div>` : ""}
+        <form class="ai-overview-followup" id="overviewFollowupForm">
+          <input
+            type="text"
+            id="overviewFollowupInput"
+            class="ai-overview-followup-input"
+            placeholder="Tanya lebih lanjut (otomatis beralih ke model cerdas 70B)..."
+            autocomplete="off"
+          />
+          <button type="submit" class="ai-overview-followup-btn">
+            ✨ Tanya 70B &rarr;
           </button>
-        </div>
+        </form>
       `;
 
       document.getElementById("copyOverviewBtn")?.addEventListener("click", async (e) => {
@@ -473,8 +480,14 @@
         aiOverviewToggleBtn.click();
       });
 
-      document.getElementById("diveAiModeBtn")?.addEventListener("click", () => {
-        navigate({ query, page: 1, tab: "ai" });
+      document.getElementById("overviewFollowupForm")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const followupText = document.getElementById("overviewFollowupInput")?.value.trim() || "";
+        if (!followupText) {
+          navigate({ query, page: 1, tab: "ai" });
+          return;
+        }
+        handoffOverviewTo70B(query, data.answer, sources, followupText);
       });
 
       aiOverviewCard.querySelectorAll("[data-cite-index]").forEach((btn) => {
@@ -571,6 +584,43 @@
     if (renderEmpty) {
       renderAiEmptyState();
     }
+  }
+
+  function handoffOverviewTo70B(initialQuery, overviewAnswer, overviewSources, followupQuestion) {
+    activeTab = "ai";
+    currentQuery = initialQuery;
+
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("q", initialQuery);
+    nextUrl.searchParams.set("tab", "ai");
+    nextUrl.searchParams.delete("page");
+    history.pushState({}, "", nextUrl);
+
+    updateTabUi();
+    updateGroundingUi();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    // Bawa langsung ringkasan 8B sebagai konteks awal tanpa memanggil ulang model 8B maupun Brave!
+    aiSessionSources = Array.isArray(overviewSources) ? overviewSources : [];
+    aiChatHistory = [
+      { role: "user", content: initialQuery },
+      { role: "assistant", content: overviewAnswer }
+    ];
+    aiTurns = [
+      {
+        question: initialQuery,
+        answer: overviewAnswer,
+        sources: aiSessionSources,
+        followups: [],
+        sourceOrigin: "overview_8b",
+        usedBraveQuota: false,
+        elapsed: "0.00"
+      }
+    ];
+    renderAiTurns();
+
+    // Pertanyaan lanjutan langsung dieksekusi dengan model cerdas Llama 3.3 70B
+    runAiMode(followupQuestion, { isFollowup: true });
   }
 
   async function runAiMode(queryText, { isFollowup = false, forceGrounding = null } = {}) {
@@ -714,13 +764,16 @@
   }
 
   function formatOriginBadge(turn) {
+    if (turn.sourceOrigin === "overview_8b") {
+      return { text: "⚡ Ringkasan Awal • Llama 8B", saved: true };
+    }
     if (turn.sourceOrigin === "reused_web" || turn.sourceOrigin === "reused_context") {
-      return { text: "⚡ Cache Web • 0 Kuota Brave", saved: true };
+      return { text: "🧠 Llama 70B • 0 Kuota Brave", saved: true };
     }
     if (turn.sourceOrigin === "brave_live") {
-      return { text: "🌐 Web Live + Workers AI", saved: false };
+      return { text: "🌐 Llama 70B + Web Live", saved: false };
     }
-    return { text: "🧠 Workers AI • 0 Kuota Brave", saved: true };
+    return { text: "🧠 Llama 70B • 0 Kuota Brave", saved: true };
   }
 
   function renderAiTurns() {

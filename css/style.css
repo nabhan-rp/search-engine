@@ -476,6 +476,47 @@ body.has-results .hero-header {
   opacity: 0.88;
 }
 
+.ai-overview-followup {
+  display: flex;
+  gap: 0.45rem;
+  margin-top: 0.8rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.ai-overview-followup-input {
+  flex: 1;
+  background: var(--bg-color);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  border-radius: 999px;
+  padding: 0.52rem 0.95rem;
+  font-size: 0.85rem;
+  outline: none;
+  transition: border-color 0.18s ease;
+}
+
+.ai-overview-followup-input:focus {
+  border-color: var(--ai-accent);
+}
+
+.ai-overview-followup-btn {
+  background: var(--ai-accent);
+  color: #ffffff;
+  border: none;
+  border-radius: 999px;
+  padding: 0.52rem 1rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.15s ease;
+}
+
+.ai-overview-followup-btn:hover {
+  opacity: 0.9;
+}
+
 .ai-followup-chips {
   display: flex;
   flex-wrap: wrap;
