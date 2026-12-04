@@ -271,6 +271,9 @@
       const match = btn.getAttribute("data-tab") === activeTab;
       btn.classList.toggle("is-active", match);
       btn.setAttribute("aria-selected", String(match));
+      if (match) {
+        btn.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+      }
     });
 
     mainContainer.classList.toggle("is-wide", WIDE_TABS.has(activeTab));
@@ -1389,6 +1392,17 @@
     e.preventDefault();
     navigate({ query: searchInput.value, page: 1, tab: activeTab });
   });
+
+  searchTabsEl.addEventListener(
+    "wheel",
+    (e) => {
+      if (searchTabsEl.scrollWidth > searchTabsEl.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        searchTabsEl.scrollLeft += e.deltaY;
+      }
+    },
+    { passive: false }
+  );
 
   searchTabsEl.querySelectorAll(".search-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
