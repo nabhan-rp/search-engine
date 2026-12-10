@@ -9,7 +9,7 @@
     content="Mesin pencari independen lengkap (Web, AI Mode, Gambar, Berita, Video, Musik, Belanja, Peta, & Jurnal) di search.vz.gay"
   />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261205b" />
+  <link rel="stylesheet" href="/css/style.css?v=20261210a" />
   <link
     rel="search"
     type="application/opensearchdescription+xml"
@@ -38,6 +38,39 @@
         <button id="themeToggle" class="theme-btn" aria-label="Ganti Tema" title="Ganti Tema">
           🌓
         </button>
+        <details class="account-menu" id="accountMenu">
+          <summary id="accountMenuButton" aria-label="Akun dan preferensi">
+            <span aria-hidden="true">♙</span><span id="accountMenuLabel">Akun</span>
+          </summary>
+          <div class="account-menu-panel">
+            <p class="account-menu-title" id="accountMenuTitle">Preferensi pencarian</p>
+            <label class="preference-field" for="languagePreference">
+              <span>Bahasa</span>
+              <select id="languagePreference">
+                <option value="id">Bahasa Indonesia</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+            <label class="preference-field" for="safeSearchPreference">
+              <span>Penyaring konten</span>
+              <select id="safeSearchPreference">
+                <option value="strict">Ketat</option>
+                <option value="moderate">Sedang</option>
+                <option value="off">Nonaktif</option>
+              </select>
+            </label>
+            <div class="account-menu-divider"></div>
+            <p id="accountIdentity" class="account-identity" hidden></p>
+            <a id="signInLink" class="account-menu-link" href="/api/auth/login">Masuk dengan Akun VZ</a>
+            <a class="account-menu-link" href="https://myaccount.vz.gay" target="_blank" rel="noopener noreferrer">
+              Kelola Akun VZ
+            </a>
+            <button type="button" class="account-menu-link account-logout" id="accountLogoutBtn" hidden>
+              Keluar
+            </button>
+            <p id="accountMenuStatus" class="account-menu-status" aria-live="polite"></p>
+          </div>
+        </details>
       </div>
     </header>
 
@@ -137,11 +170,26 @@
             </div>
 
             <div class="ai-toolbar-right">
+              <button type="button" id="aiHistoryToggleBtn" class="ai-ghost-btn" aria-expanded="false">
+                Riwayat
+              </button>
               <button type="button" id="aiResetChatBtn" class="ai-ghost-btn" hidden>
                 Percakapan Baru
               </button>
             </div>
           </div>
+
+          <section id="aiHistoryPanel" class="ai-history-panel" aria-label="Riwayat percakapan" hidden>
+            <div class="ai-history-heading">
+              <label class="sr-only" for="aiHistorySearch">Cari percakapan</label>
+              <input id="aiHistorySearch" type="search" placeholder="Cari percakapan..." autocomplete="off" />
+              <button type="button" id="aiHistoryNewBtn" class="ai-history-action">Percakapan Baru</button>
+              <button type="button" id="aiHistoryClearBtn" class="ai-history-action ai-history-danger" hidden>
+                Hapus semua
+              </button>
+            </div>
+            <div id="aiHistoryList" class="ai-history-list" aria-live="polite"></div>
+          </section>
 
           <div id="aiSearchStatus" class="status-bar" hidden></div>
           <div id="aiThreadContainer" class="ai-thread-container"></div>
@@ -286,6 +334,6 @@
     </footer>
   </div>
 
-  <script src="/js/app.js?v=20261205b" defer></script>
+  <script src="/js/app.js?v=20261210a" defer></script>
 </body>
 </html>

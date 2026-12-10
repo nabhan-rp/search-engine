@@ -9,6 +9,10 @@ export async function onRequestGet(context) {
   const query = (url.searchParams.get("q") || "").trim();
   const type = normalizeSearchType(url.searchParams.get("type"));
   const page = Math.max(1, Math.min(10, parseInt(url.searchParams.get("page") || "1", 10)));
+  const settings = {
+    safeSearch: normalizeSafeSearch(url.searchParams.get("safeSearch")),
+    language: normalizeLanguage(url.searchParams.get("language"))
+  };
 
   if (!query) {
     return jsonResponse({ error: "Parameter pencarian 'q' kosong." }, 400);
@@ -19,10 +23,10 @@ export async function onRequestGet(context) {
     return handleMusicSearch(query, page);
   }
   if (type === "maps") {
-    return handleMapsSearch(query);
+    return handleMapsSearch(query, settings.language);
   }
   if (type === "science") {
-    return handleScienceSearch(query, page);
+    return handleScienceSearch(query, page, settings.language);
   }
 
   // Kategori berbasis Brave Search Index (Web, Images, News, Videos, Shopping)
@@ -34,19 +38,19 @@ export async function onRequestGet(context) {
   }
 
   if (type === "images") {
-    return handleBraveImagesSearch(query, env.BRAVE_API_KEY);
+    return handleBraveImagesSearch(query, env.BRAVE_API_KEY, settings);
   }
   if (type === "news") {
-    return handleBraveNewsSearch(query, page, env.BRAVE_API_KEY);
+    return handleBraveNewsSearch(query, page, env.BRAVE_API_KEY, settings);
   }
   if (type === "videos") {
-    return handleBraveVideosSearch(query, page, env.BRAVE_API_KEY);
+    return handleBraveVideosSearch(query, page, env.BRAVE_API_KEY, settings);
   }
   if (type === "shopping") {
-    return handleBraveShoppingSearch(query, page, env.BRAVE_API_KEY);
+    return handleBraveShoppingSearch(query, page, env.BRAVE_API_KEY, settings);
   }
 
-  return handleBraveWebSearch(query, page, env);
+  return handleBraveWebSearch(query, page, env, settings);
 }
 
 function normalizeSearchType(rawType) {
@@ -64,14 +68,28 @@ function normalizeSearchType(rawType) {
   return valid.has(clean) ? clean : "web";
 }
 
+function normalizeSafeSearch(raw) {
+  return ["off", "moderate", "strict"].includes(raw) ? raw : "strict";
+}
+
+function normalizeLanguage(raw) {
+  return raw === "en" ? "en" : "id";
+}
+
+function applyBraveSettings(url, settings) {
+  url.searchParams.set("safesearch", settings.safeSearch);
+  url.searchParams.set("search_lang", settings.language);
+}
+
 // 1. WEB SEARCH (Brave /res/v1/web/search — 20 hasil/halaman)
-async function handleBraveWebSearch(query, page, env) {
+async function handleBraveWebSearch(query, page, env, settings) {
   const perPage = 20;
   const offset = page - 1;
   const braveUrl = new URL("https://api.search.brave.com/res/v1/web/search");
   braveUrl.searchParams.set("q", query);
   braveUrl.searchParams.set("count", String(perPage));
   braveUrl.searchParams.set("offset", String(offset));
+  applyBraveSettings(braveUrl, settings);
 
   try {
     const webPromise = fetchBraveJson(braveUrl.toString(), env.BRAVE_API_KEY, 600);
@@ -128,11 +146,11 @@ async function handleBraveWebSearch(query, page, env) {
 }
 
 // 2. IMAGE SEARCH (Brave /res/v1/images/search — maksimal 200 gambar dalam 1 request, tanpa offset!)
-async function handleBraveImagesSearch(query, apiKey) {
+async function handleBraveImagesSearch(query, apiKey, settings) {
   const braveUrl = new URL("https://api.search.brave.com/res/v1/images/search");
   braveUrl.searchParams.set("q", query);
   braveUrl.searchParams.set("count", "200");
-  braveUrl.searchParams.set("safesearch", "strict");
+  applyBraveSettings(braveUrl, settings);
 
   try {
     const braveRes = await fetchBraveJson(braveUrl.toString(), apiKey, 1800);
@@ -173,13 +191,14 @@ async function handleBraveImagesSearch(query, apiKey) {
 }
 
 // 3. NEWS SEARCH (Brave /res/v1/news/search — maksimal 50 berita per halaman)
-async function handleBraveNewsSearch(query, page, apiKey) {
+async function handleBraveNewsSearch(query, page, apiKey, settings) {
   const perPage = 50;
   const offset = Math.min(9, page - 1);
   const braveUrl = new URL("https://api.search.brave.com/res/v1/news/search");
   braveUrl.searchParams.set("q", query);
   braveUrl.searchParams.set("count", String(perPage));
   braveUrl.searchParams.set("offset", String(offset));
+  applyBraveSettings(braveUrl, settings);
 
   try {
     const braveRes = await fetchBraveJson(braveUrl.toString(), apiKey, 600);
@@ -226,13 +245,14 @@ async function handleBraveNewsSearch(query, page, apiKey) {
 }
 
 // 4. VIDEO SEARCH (Brave /res/v1/videos/search — maksimal 50 video per halaman)
-async function handleBraveVideosSearch(query, page, apiKey) {
+async function handleBraveVideosSearch(query, page, apiKey, settings) {
   const perPage = 50;
   const offset = Math.min(9, page - 1);
   const braveUrl = new URL("https://api.search.brave.com/res/v1/videos/search");
   braveUrl.searchParams.set("q", query);
   braveUrl.searchParams.set("count", String(perPage));
   braveUrl.searchParams.set("offset", String(offset));
+  applyBraveSettings(braveUrl, settings);
 
   try {
     const braveRes = await fetchBraveJson(braveUrl.toString(), apiKey, 900);
@@ -280,7 +300,7 @@ async function handleBraveVideosSearch(query, page, apiKey) {
 }
 
 // 5. SHOPPING SEARCH (Marketplace Fokus Indonesia & Global via Brave Web Search — 20 produk/halaman)
-async function handleBraveShoppingSearch(query, page, apiKey) {
+async function handleBraveShoppingSearch(query, page, apiKey, settings) {
   const perPage = 20;
   const offset = Math.min(9, page - 1);
   const shoppingQuery = `${query} ${SHOPPING_SITES_QUERY}`;
@@ -289,6 +309,7 @@ async function handleBraveShoppingSearch(query, page, apiKey) {
   braveUrl.searchParams.set("q", shoppingQuery);
   braveUrl.searchParams.set("count", String(perPage));
   braveUrl.searchParams.set("offset", String(offset));
+  applyBraveSettings(braveUrl, settings);
 
   try {
     const braveRes = await fetchBraveJson(braveUrl.toString(), apiKey, 1200);
@@ -523,7 +544,7 @@ async function handleMusicSearch(query, page) {
 }
 
 // 7. MAPS / LOKASI SEARCH (OpenStreetMap Nominatim + fallback Photon fuzzy search — 0 Kuota Brave!)
-async function handleMapsSearch(query) {
+async function handleMapsSearch(query, language) {
   let results = [];
   let provider = "nominatim";
 
@@ -534,7 +555,7 @@ async function handleMapsSearch(query) {
     osmUrl.searchParams.set("format", "jsonv2");
     osmUrl.searchParams.set("addressdetails", "1");
     osmUrl.searchParams.set("limit", "40");
-    osmUrl.searchParams.set("accept-language", "id,en");
+    osmUrl.searchParams.set("accept-language", language);
 
     const res = await fetch(osmUrl.toString(), {
       headers: {
@@ -578,6 +599,7 @@ async function handleMapsSearch(query) {
       const photonUrl = new URL("https://photon.komoot.io/api/");
       photonUrl.searchParams.set("q", query);
       photonUrl.searchParams.set("limit", "40");
+      photonUrl.searchParams.set("lang", language);
 
       const pRes = await fetch(photonUrl.toString(), {
         headers: {
@@ -650,13 +672,13 @@ async function handleMapsSearch(query) {
 }
 
 // 8. SCIENCE, JURNAL & ENSIKLOPEDIA (Wikipedia + Crossref Polite Pool + fallback Europe PMC — 0 Kuota Brave!)
-async function handleScienceSearch(query, page) {
+async function handleScienceSearch(query, page, language) {
   const perPage = 50;
   const offset = (page - 1) * perPage;
 
   try {
     const [wikiCard, scholarly] = await Promise.all([
-      page === 1 ? fetchWikipediaSummary(query) : Promise.resolve(null),
+      page === 1 ? fetchWikipediaSummary(query, language) : Promise.resolve(null),
       fetchScholarlyWorks(query, perPage, offset, page)
     ]);
 
@@ -665,7 +687,7 @@ async function handleScienceSearch(query, page) {
 
     // Jika penyedia jurnal tidak mengembalikan hasil, tetap tampilkan artikel Wikipedia agar tidak error
     if (results.length === 0 && page === 1) {
-      results = await fetchWikipediaArticles(query);
+      results = await fetchWikipediaArticles(query, language);
       hasMore = false;
     }
 
@@ -824,8 +846,9 @@ async function fetchScholarlyWorks(query, perPage, offset, page) {
   return { provider: "wikipedia", results: [], hasMore: false };
 }
 
-async function fetchWikipediaArticles(query) {
-  for (const lang of ["id", "en"]) {
+async function fetchWikipediaArticles(query, language) {
+  const preferredLanguages = language === "en" ? ["en", "id"] : ["id", "en"];
+  for (const lang of preferredLanguages) {
     try {
       const searchUrl = new URL(`https://${lang}.wikipedia.org/w/api.php`);
       searchUrl.searchParams.set("action", "query");
@@ -879,8 +902,9 @@ function cleanJatsText(raw) {
     .trim();
 }
 
-async function fetchWikipediaSummary(query) {
-  for (const lang of ["id", "en"]) {
+async function fetchWikipediaSummary(query, language) {
+  const preferredLanguages = language === "en" ? ["en", "id"] : ["id", "en"];
+  for (const lang of preferredLanguages) {
     try {
       const searchUrl = new URL(`https://${lang}.wikipedia.org/w/api.php`);
       searchUrl.searchParams.set("action", "query");

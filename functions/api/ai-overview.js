@@ -7,12 +7,13 @@ export async function onRequestGet(context) {
   const { request, env } = context;
   const url = new URL(request.url);
   const query = (url.searchParams.get("q") || "").trim().slice(0, MAX_QUERY_LENGTH);
+  const language = normalizeLanguage(url.searchParams.get("language"));
 
   if (!query) {
     return jsonResponse({ error: "Parameter pencarian 'q' kosong." }, 400);
   }
 
-  return handleAiOverview(context, { query, clientSources: null, skipCache: false });
+  return handleAiOverview(context, { query, clientSources: null, skipCache: false, language });
 }
 
 export async function onRequestPost(context) {
@@ -37,11 +38,12 @@ export async function onRequestPost(context) {
 
   const clientSources = Array.isArray(body?.sources) ? sanitizeClientSources(body.sources) : null;
   const skipCache = Boolean(body?.regenerate);
+  const language = normalizeLanguage(body?.language);
 
-  return handleAiOverview(context, { query, clientSources, skipCache });
+  return handleAiOverview(context, { query, clientSources, skipCache, language });
 }
 
-async function handleAiOverview(context, { query, clientSources, skipCache }) {
+async function handleAiOverview(context, { query, clientSources, skipCache, language }) {
   const { request, env } = context;
   const model = (env.WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL).trim();
 
@@ -63,6 +65,7 @@ async function handleAiOverview(context, { query, clientSources, skipCache }) {
   cacheUrl.search = "";
   cacheUrl.searchParams.set("q", query.toLowerCase());
   cacheUrl.searchParams.set("m", model);
+  cacheUrl.searchParams.set("lang", language);
   const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
 
   if (!skipCache && cache) {
@@ -82,7 +85,7 @@ async function handleAiOverview(context, { query, clientSources, skipCache }) {
   try {
     let sources = clientSources && clientSources.length > 0 ? clientSources : null;
     if (!sources) {
-      sources = await fetchTopBraveSources(query, env.BRAVE_API_KEY);
+      sources = await fetchTopBraveSources(query, env.BRAVE_API_KEY, language);
     }
 
     if (!sources || sources.length === 0) {
@@ -108,7 +111,7 @@ async function handleAiOverview(context, { query, clientSources, skipCache }) {
         content: [
           "Anda adalah asisten AI ringkasan pencarian untuk mesin pencari search.vz.gay.",
           "Jawab atau rangkum informasi berdasarkan kueri pengguna HANYA menggunakan fakta dari cuplikan hasil pencarian web yang diberikan.",
-          "Gunakan bahasa yang sama dengan kueri pengguna (default Bahasa Indonesia jika ambigu).",
+          `Gunakan ${language === "en" ? "English" : "Bahasa Indonesia"}, kecuali pengguna meminta bahasa lain.`,
           "Sertakan sitasi nomor sumber dalam tanda kurung siku seperti [1], [2] tepat setelah klaim terkait.",
           "Buat ringkasan padat, jelas, akurat (maksimal 2-3 paragraf pendek atau poin-poin ringkas).",
           "Jika cuplikan hasil tidak cukup menjawab pertanyaan secara pasti, sampaikan secara jujur apa yang ditemukan dari sumber tersebut tanpa mengarang fakta baru.",
@@ -241,12 +244,13 @@ function sanitizeClientSources(rawList) {
   return cleaned;
 }
 
-async function fetchTopBraveSources(query, apiKey) {
+async function fetchTopBraveSources(query, apiKey, language) {
   if (!apiKey) return [];
   const braveUrl = new URL("https://api.search.brave.com/res/v1/web/search");
   braveUrl.searchParams.set("q", query);
   braveUrl.searchParams.set("count", String(MAX_SOURCES));
   braveUrl.searchParams.set("offset", "0");
+  braveUrl.searchParams.set("search_lang", language);
 
   const res = await fetch(braveUrl.toString(), {
     method: "GET",
@@ -306,4 +310,8 @@ function jsonResponse(body, status = 200, extraHeaders = {}) {
       ...extraHeaders
     }
   });
+}
+
+function normalizeLanguage(raw) {
+  return raw === "en" ? "en" : "id";
 }

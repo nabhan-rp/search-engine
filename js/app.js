@@ -7,6 +7,14 @@
   const searchInput = document.getElementById("searchInput");
   const brandHome = document.getElementById("brandHome");
   const searchTabsEl = document.getElementById("searchTabs");
+  const accountMenu = document.getElementById("accountMenu");
+  const accountMenuLabel = document.getElementById("accountMenuLabel");
+  const accountIdentity = document.getElementById("accountIdentity");
+  const accountMenuStatus = document.getElementById("accountMenuStatus");
+  const signInLink = document.getElementById("signInLink");
+  const accountLogoutBtn = document.getElementById("accountLogoutBtn");
+  const languagePreference = document.getElementById("languagePreference");
+  const safeSearchPreference = document.getElementById("safeSearchPreference");
 
   // Views
   const webSearchView = document.getElementById("webSearchView");
@@ -39,6 +47,12 @@
   const aiThreadContainer = document.getElementById("aiThreadContainer");
   const aiFollowupForm = document.getElementById("aiFollowupForm");
   const aiFollowupInput = document.getElementById("aiFollowupInput");
+  const aiHistoryToggleBtn = document.getElementById("aiHistoryToggleBtn");
+  const aiHistoryPanel = document.getElementById("aiHistoryPanel");
+  const aiHistorySearch = document.getElementById("aiHistorySearch");
+  const aiHistoryList = document.getElementById("aiHistoryList");
+  const aiHistoryNewBtn = document.getElementById("aiHistoryNewBtn");
+  const aiHistoryClearBtn = document.getElementById("aiHistoryClearBtn");
 
   const VALID_TABS = new Set([
     "web",
@@ -55,7 +69,18 @@
 
   // State Aplikasi
   let activeTab = "web";
-  let activeGrounding = localStorage.getItem("vz-ai-grounding") || "auto";
+  const anonymousPreferences = readLocalPreferences();
+  let preferences = { ...anonymousPreferences };
+  let activeGrounding = preferences.grounding;
+  let activeLanguage = preferences.language;
+  let activeSafeSearch = preferences.safeSearch;
+  let currentUser = null;
+  let aiThreads = [];
+  let activeThreadId = null;
+  let activeThreadTitle = "";
+  let activeThreadPinned = false;
+  let activeThreadGeneration = 0;
+  let threadSaveQueue = Promise.resolve();
   let currentQuery = "";
   let currentPage = 1;
   let lastWebQuery = "";
@@ -63,7 +88,7 @@
   let currentImageList = [];
   let activeAudio = null;
   let activeAudioBtn = null;
-  let aiOverviewEnabled = localStorage.getItem("vz-ai-overview") !== "off";
+  let aiOverviewEnabled = preferences.aiOverview;
 
   let aiConfig = null;
   let aiConfigLoaded = false;
@@ -76,13 +101,100 @@
   let aiModeAbortController = null;
 
   // 1. Tema (Dark / Light)
-  const savedTheme = localStorage.getItem("vz-search-theme") || "dark";
-  htmlEl.setAttribute("data-theme", savedTheme);
+  applyPreferences(preferences);
+
+  function readLocalPreferences() {
+    const language = localStorage.getItem("vz-search-language");
+    const safeSearch = localStorage.getItem("vz-search-safe-search");
+    const grounding = localStorage.getItem("vz-ai-grounding");
+    return {
+      language: language === "en" ? "en" : "id",
+      safeSearch: ["off", "moderate", "strict"].includes(safeSearch) ? safeSearch : "strict",
+      theme: localStorage.getItem("vz-search-theme") === "light" ? "light" : "dark",
+      aiOverview: localStorage.getItem("vz-ai-overview") !== "off",
+      grounding: ["auto", "web", "ai"].includes(grounding) ? grounding : "auto"
+    };
+  }
+
+  function applyPreferences(next) {
+    preferences = { ...preferences, ...next };
+    activeLanguage = preferences.language;
+    activeSafeSearch = preferences.safeSearch;
+    activeGrounding = preferences.grounding;
+    aiOverviewEnabled = preferences.aiOverview;
+    htmlEl.setAttribute("lang", activeLanguage);
+    htmlEl.setAttribute("data-theme", preferences.theme);
+    languagePreference.value = activeLanguage;
+    safeSearchPreference.value = activeSafeSearch;
+    syncAiToggleUi();
+    updateGroundingUi();
+    localizeInterface();
+  }
+
+  function localizeInterface() {
+    const english = activeLanguage === "en";
+    const heroSubtitle = document.getElementById("heroSubtitle");
+    if (heroSubtitle) {
+      heroSubtitle.textContent = english
+        ? "Search the web, images, news, videos, music, shopping, maps & research with AI"
+        : "Cari web, gambar, berita, video, musik, belanja, peta & jurnal dengan dukungan AI";
+    }
+    searchInput.placeholder = english ? "Type a search query..." : "Ketik kata kunci pencarian...";
+    document.getElementById("searchSubmitBtn").textContent = english ? "Search" : "Cari";
+    const tabLabels = english
+      ? { web: "🌐 All", ai: "✨ AI Mode", images: "🖼️ Images", news: "📰 News", videos: "🎬 Videos", music: "🎵 Music", shopping: "🛒 Shopping", maps: "🗺️ Maps", science: "📚 Research" }
+      : { web: "🌐 Semua", ai: "✨ AI Mode", images: "🖼️ Gambar", news: "📰 Berita", videos: "🎬 Video", music: "🎵 Musik", shopping: "🛒 Belanja", maps: "🗺️ Peta", science: "📚 Ilmu" };
+    searchTabsEl.querySelectorAll(".search-tab").forEach((button) => {
+      button.textContent = tabLabels[button.dataset.tab] || button.textContent;
+    });
+    accountMenuLabel.textContent = english ? "Account" : "Akun";
+    signInLink.textContent = english ? "Sign in with VZ Account" : "Masuk dengan Akun VZ";
+    accountMenu.querySelector(".account-menu-title").textContent = english ? "Search preferences" : "Preferensi pencarian";
+    accountMenu.querySelector('a[href="https://myaccount.vz.gay"]').textContent = english ? "Manage VZ Account" : "Kelola Akun VZ";
+    safeSearchPreference.closest("label").querySelector("span").textContent = english ? "Content filter" : "Penyaring konten";
+    accountLogoutBtn.textContent = english ? "Sign out" : "Keluar";
+    aiHistoryToggleBtn.textContent = english ? "History" : "Riwayat";
+    aiHistoryNewBtn.textContent = english ? "New conversation" : "Percakapan Baru";
+    aiHistoryClearBtn.textContent = english ? "Clear all" : "Hapus semua";
+    aiHistorySearch.placeholder = english ? "Search conversations..." : "Cari percakapan...";
+    const safeLabels = english ? ["Strict", "Moderate", "Off"] : ["Ketat", "Sedang", "Nonaktif"];
+    Array.from(safeSearchPreference.options).forEach((option, index) => {
+      option.textContent = safeLabels[index];
+    });
+  }
+
+  function savePreferences() {
+    if (!currentUser) {
+      Object.assign(anonymousPreferences, preferences);
+      localStorage.setItem("vz-search-language", preferences.language);
+      localStorage.setItem("vz-search-safe-search", preferences.safeSearch);
+      localStorage.setItem("vz-search-theme", preferences.theme);
+      localStorage.setItem("vz-ai-overview", preferences.aiOverview ? "on" : "off");
+      localStorage.setItem("vz-ai-grounding", preferences.grounding);
+      return;
+    }
+    localStorage.setItem(`vz-search-account-prefs:${encodeURIComponent(currentUser.sub)}`, JSON.stringify(preferences));
+    fetch("/api/preferences", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(preferences)
+    }).then((response) => {
+      if (!response.ok) throw new Error("Preference sync failed");
+    }).catch(() => {
+      accountMenuStatus.textContent = activeLanguage === "en"
+        ? "Settings will sync when your connection is back."
+        : "Pengaturan akan disinkronkan saat koneksi kembali.";
+    });
+  }
+
+  function updatePreference(name, value) {
+    applyPreferences({ [name]: value });
+    savePreferences();
+  }
 
   themeToggleBtn.addEventListener("click", () => {
     const next = htmlEl.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    htmlEl.setAttribute("data-theme", next);
-    localStorage.setItem("vz-search-theme", next);
+    updatePreference("theme", next);
   });
 
   // 2. Toggle AI Overview
@@ -92,8 +204,7 @@
   syncAiToggleUi();
 
   aiOverviewToggleBtn.addEventListener("click", () => {
-    aiOverviewEnabled = !aiOverviewEnabled;
-    localStorage.setItem("vz-ai-overview", aiOverviewEnabled ? "on" : "off");
+    updatePreference("aiOverview", !aiOverviewEnabled);
     syncAiToggleUi();
 
     if (!aiOverviewEnabled) {
@@ -339,7 +450,13 @@
 
     try {
       const res = await fetch(
-        `/api/search?q=${encodeURIComponent(cleanQuery)}&type=${encodeURIComponent(type)}&page=${page}`,
+        `/api/search?${new URLSearchParams({
+          q: cleanQuery,
+          type,
+          page: String(page),
+          language: activeLanguage,
+          safeSearch: activeSafeSearch
+        })}`,
         { signal: webAbortController.signal }
       );
       const data = await res.json();
@@ -826,7 +943,8 @@
         body: JSON.stringify({
           query,
           sources: topSources,
-          regenerate
+          regenerate,
+          language: activeLanguage
         }),
         signal: overviewAbortController.signal
       });
@@ -1024,6 +1142,10 @@
     aiChatHistory = [];
     aiSessionSources = [];
     aiTurns = [];
+    activeThreadGeneration += 1;
+    activeThreadId = null;
+    activeThreadTitle = "";
+    activeThreadPinned = false;
     aiResetChatBtn.hidden = true;
     aiFollowupForm.hidden = true;
     aiSearchStatus.hidden = true;
@@ -1047,6 +1169,10 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
 
     aiSessionSources = Array.isArray(overviewSources) ? overviewSources : [];
+    activeThreadGeneration += 1;
+    activeThreadId = null;
+    activeThreadTitle = "";
+    activeThreadPinned = false;
     aiChatHistory = [
       { role: "user", content: initialQuery },
       { role: "assistant", content: overviewAnswer }
@@ -1089,6 +1215,10 @@
       aiChatHistory = [];
       aiSessionSources = [];
       aiTurns = [];
+      activeThreadGeneration += 1;
+      activeThreadId = null;
+      activeThreadTitle = "";
+      activeThreadPinned = false;
     }
 
     if (aiModeAbortController) aiModeAbortController.abort();
@@ -1143,6 +1273,8 @@
           query: cleanQuery,
           messages: nextMessages,
           grounding: effectiveGrounding,
+          language: activeLanguage,
+          safeSearch: activeSafeSearch,
           sources: payloadSources,
           reusedFromWebTab: canReuseFromWebTab,
           isFollowup
@@ -1194,6 +1326,7 @@
       aiSearchStatus.textContent = `Selesai dalam ${elapsed} detik • ${quotaNote}`;
 
       renderAiTurns();
+      void queueCurrentThreadSave();
     } catch (err) {
       if (err.name === "AbortError") return;
       document.getElementById(loadingId)?.remove();
@@ -1397,13 +1530,283 @@
   }
 
   function setGroundingMode(mode) {
-    activeGrounding = mode;
-    localStorage.setItem("vz-ai-grounding", mode);
+    updatePreference("grounding", mode);
     updateGroundingUi();
-    if (activeTab === "ai" && currentQuery) {
+    if (activeTab === "ai" && currentQuery && !activeThreadId) {
       runAiMode(currentQuery, { isFollowup: false });
     }
   }
+
+  function showAccountReturnMessage() {
+    const url = new URL(window.location.href);
+    const status = url.searchParams.get("account_status");
+    if (!status) return;
+    const messages = {
+      signed_in: activeLanguage === "en" ? "You are signed in." : "Anda berhasil masuk.",
+      cancelled: activeLanguage === "en" ? "Sign-in was cancelled." : "Proses masuk dibatalkan.",
+      failed: activeLanguage === "en" ? "Could not sign you in. Please try again." : "Tidak dapat masuk. Silakan coba lagi.",
+      unavailable: activeLanguage === "en" ? "Account features are temporarily unavailable." : "Fitur akun belum tersedia saat ini."
+    };
+    accountMenuStatus.textContent = messages[status] || "";
+    url.searchParams.delete("account_status");
+    history.replaceState({}, "", url);
+  }
+
+  function renderAccountState() {
+    const signedIn = Boolean(currentUser);
+    signInLink.hidden = signedIn;
+    accountLogoutBtn.hidden = !signedIn;
+    accountIdentity.hidden = !signedIn;
+    accountIdentity.textContent = signedIn
+      ? currentUser.name || currentUser.email || (activeLanguage === "en" ? "Signed in" : "Sudah masuk")
+      : "";
+    if (signedIn && !accountMenuStatus.textContent) {
+      accountMenuStatus.textContent = activeLanguage === "en"
+        ? "Preferences and AI history sync to your account."
+        : "Preferensi dan riwayat AI tersimpan di akun Anda.";
+    }
+  }
+
+  async function initializeAccount() {
+    showAccountReturnMessage();
+    try {
+      const sessionResponse = await fetch("/api/auth/session", { cache: "no-store" });
+      const session = await sessionResponse.json();
+      if (!session.authenticated || !session.user) {
+        renderAccountState();
+        return false;
+      }
+      currentUser = session.user;
+      renderAccountState();
+      const accountPrefsKey = `vz-search-account-prefs:${encodeURIComponent(currentUser.sub)}`;
+      try {
+        const cachedPrefs = JSON.parse(localStorage.getItem(accountPrefsKey) || "null");
+        if (cachedPrefs) applyPreferences(cachedPrefs);
+      } catch {
+        localStorage.removeItem(accountPrefsKey);
+      }
+
+      const prefsResponse = await fetch("/api/preferences", { cache: "no-store" });
+      if (prefsResponse.ok) {
+        const accountPrefs = await prefsResponse.json();
+        if (accountPrefs.hasPreferences) {
+          applyPreferences(accountPrefs.preferences);
+        } else {
+          applyPreferences(anonymousPreferences);
+          savePreferences();
+        }
+      }
+      renderAccountState();
+      await loadAiThreadList();
+      return true;
+    } catch {
+      accountMenuStatus.textContent = activeLanguage === "en"
+        ? "Account status could not be checked. Search still works."
+        : "Status akun belum dapat diperiksa. Pencarian tetap bisa digunakan.";
+      return false;
+    }
+  }
+
+  async function loadAiThreadList() {
+    if (!currentUser) {
+      aiThreads = [];
+      renderAiThreadList();
+      return;
+    }
+    try {
+      const query = aiHistorySearch.value.trim();
+      const response = await fetch(`/api/ai/threads${query ? `?q=${encodeURIComponent(query)}` : ""}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("History unavailable");
+      const data = await response.json();
+      aiThreads = Array.isArray(data.threads) ? data.threads : [];
+      renderAiThreadList();
+    } catch {
+      aiHistoryList.innerHTML = `<p class="ai-history-empty">${activeLanguage === "en" ? "History could not be loaded." : "Riwayat belum dapat dimuat."}</p>`;
+    }
+  }
+
+  function renderAiThreadList() {
+    const english = activeLanguage === "en";
+    if (!currentUser) {
+      aiHistoryList.innerHTML = `<p class="ai-history-empty">${english ? "Sign in to save and revisit conversations." : "Masuk untuk menyimpan dan membuka kembali percakapan."}</p>`;
+      aiHistoryClearBtn.hidden = true;
+      return;
+    }
+    const visibleThreads = aiThreads;
+    aiHistoryClearBtn.hidden = aiThreads.length === 0;
+    if (!visibleThreads.length) {
+      aiHistoryList.innerHTML = `<p class="ai-history-empty">${english ? "No matching conversations." : "Tidak ada percakapan yang cocok."}</p>`;
+      return;
+    }
+    aiHistoryList.innerHTML = visibleThreads.map((thread) => `
+      <article class="ai-history-row">
+        <button type="button" class="ai-history-open" data-thread-open="${escapeHtml(thread.id)}">
+          <span class="ai-history-title">${thread.pinned ? "📌 " : ""}${escapeHtml(thread.title)}</span>
+          <span class="ai-history-preview">${escapeHtml(thread.preview || (english ? "Empty conversation" : "Percakapan kosong"))}</span>
+        </button>
+        <div class="ai-history-controls">
+          <button type="button" data-thread-action="pin" data-thread-id="${escapeHtml(thread.id)}">${thread.pinned ? (english ? "Unpin" : "Lepas") : (english ? "Pin" : "Sematkan")}</button>
+          <button type="button" data-thread-action="rename" data-thread-id="${escapeHtml(thread.id)}">${english ? "Rename" : "Ubah nama"}</button>
+          <button type="button" data-thread-action="delete" data-thread-id="${escapeHtml(thread.id)}">${english ? "Delete" : "Hapus"}</button>
+        </div>
+      </article>
+    `).join("");
+  }
+
+  async function openAiThread(id) {
+    try {
+      const response = await fetch(`/api/ai/threads/${encodeURIComponent(id)}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("Conversation unavailable");
+      const { thread } = await response.json();
+      activeThreadGeneration += 1;
+      activeThreadId = thread.id;
+      activeThreadTitle = thread.title;
+      activeThreadPinned = thread.pinned;
+      aiTurns = Array.isArray(thread.turns) ? thread.turns : [];
+      aiChatHistory = aiTurns.flatMap((turn) => [
+        { role: "user", content: turn.question },
+        ...(turn.answer ? [{ role: "assistant", content: turn.answer }] : [])
+      ]);
+      aiSessionSources = aiTurns.at(-1)?.sources || [];
+      activeTab = "ai";
+      currentQuery = aiTurns.at(-1)?.question || "";
+      searchInput.value = currentQuery;
+      document.title = `${thread.title} — AI Mode — search.vz.gay`;
+      document.body.classList.add("has-results");
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", "ai");
+      if (currentQuery) url.searchParams.set("q", currentQuery);
+      else url.searchParams.delete("q");
+      url.searchParams.delete("page");
+      history.pushState({}, "", url);
+      updateTabUi();
+      aiSearchStatus.hidden = true;
+      renderAiTurns();
+      aiHistoryPanel.hidden = true;
+      aiHistoryToggleBtn.setAttribute("aria-expanded", "false");
+    } catch {
+      accountMenuStatus.textContent = activeLanguage === "en" ? "Could not open that conversation." : "Percakapan tidak dapat dibuka.";
+    }
+  }
+
+  async function queueCurrentThreadSave() {
+    if (!currentUser || !aiTurns.length) return;
+    const generation = activeThreadGeneration;
+    const snapshot = JSON.parse(JSON.stringify(aiTurns));
+    const title = activeThreadTitle || snapshot[0].question.slice(0, 120);
+    const pinned = activeThreadPinned;
+    threadSaveQueue = threadSaveQueue.then(async () => {
+      if (generation !== activeThreadGeneration) return;
+      const payload = {
+        title,
+        pinned,
+        turns: snapshot
+      };
+      let response;
+      if (activeThreadId) {
+        response = await fetch(`/api/ai/threads/${encodeURIComponent(activeThreadId)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+      } else {
+        response = await fetch("/api/ai/threads", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (response.ok) {
+          const created = await response.json();
+          if (generation === activeThreadGeneration) activeThreadId = created.id;
+        }
+      }
+      if (!response.ok) throw new Error("Conversation could not be saved");
+      if (generation === activeThreadGeneration) activeThreadTitle = payload.title;
+      await loadAiThreadList();
+    }).catch(() => {
+      accountMenuStatus.textContent = activeLanguage === "en"
+        ? "This conversation could not be saved. Try again later."
+        : "Percakapan belum dapat disimpan. Coba lagi nanti.";
+    });
+    return threadSaveQueue;
+  }
+
+  async function handleAiHistoryAction(event) {
+    const openButton = event.target.closest("[data-thread-open]");
+    if (openButton) {
+      await openAiThread(openButton.dataset.threadOpen);
+      return;
+    }
+    const button = event.target.closest("[data-thread-action]");
+    if (!button) return;
+    const id = button.dataset.threadId;
+    const thread = aiThreads.find((item) => item.id === id);
+    if (!thread) return;
+    const action = button.dataset.threadAction;
+    if (action === "delete") {
+      const confirmed = window.confirm(activeLanguage === "en" ? "Delete this conversation?" : "Hapus percakapan ini?");
+      if (!confirmed) return;
+      await fetch(`/api/ai/threads/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (activeThreadId === id) resetAiConversation(true);
+    } else if (action === "rename") {
+      const title = window.prompt(activeLanguage === "en" ? "Conversation title" : "Judul percakapan", thread.title);
+      if (!title?.trim()) return;
+      const response = await fetch(`/api/ai/threads/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: title.trim() })
+      });
+      if (response.ok && activeThreadId === id) activeThreadTitle = title.trim();
+    } else if (action === "pin") {
+      const response = await fetch(`/api/ai/threads/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pinned: !thread.pinned })
+      });
+      if (response.ok && activeThreadId === id) activeThreadPinned = !thread.pinned;
+    }
+    await loadAiThreadList();
+  }
+
+  languagePreference.addEventListener("change", () => {
+    updatePreference("language", languagePreference.value);
+    if (activeTab !== "ai" && currentQuery) runVerticalSearch(currentQuery, currentPage, activeTab);
+  });
+  safeSearchPreference.addEventListener("change", () => {
+    updatePreference("safeSearch", safeSearchPreference.value);
+    if (activeTab !== "ai" && currentQuery) runVerticalSearch(currentQuery, currentPage, activeTab);
+  });
+  accountLogoutBtn.addEventListener("click", async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    currentUser = null;
+    aiThreads = [];
+    resetAiConversation(true);
+    applyPreferences(anonymousPreferences);
+    renderAccountState();
+    renderAiThreadList();
+    accountMenuStatus.textContent = activeLanguage === "en" ? "You have signed out." : "Anda sudah keluar.";
+  });
+  aiHistoryToggleBtn.addEventListener("click", () => {
+    aiHistoryPanel.hidden = !aiHistoryPanel.hidden;
+    aiHistoryToggleBtn.setAttribute("aria-expanded", String(!aiHistoryPanel.hidden));
+    if (!aiHistoryPanel.hidden) void loadAiThreadList();
+  });
+  aiHistorySearch.addEventListener("input", () => void loadAiThreadList());
+  aiHistoryList.addEventListener("click", (event) => void handleAiHistoryAction(event));
+  aiHistoryNewBtn.addEventListener("click", () => {
+    activeThreadTitle = "";
+    activeThreadPinned = false;
+    navigate({ query: "", page: 1, tab: "ai" });
+    aiHistoryPanel.hidden = true;
+    aiHistoryToggleBtn.setAttribute("aria-expanded", "false");
+  });
+  aiHistoryClearBtn.addEventListener("click", async () => {
+    const confirmed = window.confirm(activeLanguage === "en" ? "Delete all saved conversations?" : "Hapus semua percakapan tersimpan?");
+    if (!confirmed) return;
+    await fetch("/api/ai/threads", { method: "DELETE" });
+    resetAiConversation(true);
+    await loadAiThreadList();
+  });
 
   // 10. Event Listeners
   searchForm.addEventListener("submit", (e) => {
@@ -1435,6 +1838,8 @@
   groundingPureAiBtn.addEventListener("click", () => setGroundingMode("ai"));
 
   aiResetChatBtn.addEventListener("click", () => {
+    activeThreadTitle = "";
+    activeThreadPinned = false;
     navigate({ query: "", page: 1, tab: "ai" });
   });
 
@@ -1464,4 +1869,7 @@
     initialParams.get("q") || "",
     parseInt(initialParams.get("page") || "1", 10)
   );
+  void initializeAccount().then((signedIn) => {
+    if (signedIn) applyRoute(currentQuery, currentPage);
+  });
 })();

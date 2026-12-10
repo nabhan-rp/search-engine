@@ -148,6 +148,218 @@ body {
   font-size: 1rem;
 }
 
+.account-menu {
+  position: relative;
+}
+
+.account-menu summary {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--surface-color);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 600;
+  list-style: none;
+}
+
+.account-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.account-menu[open] summary {
+  border-color: var(--accent-color);
+}
+
+.account-menu-panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.6rem);
+  right: 0;
+  width: min(300px, calc(100vw - 2rem));
+  padding: 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--surface-elevated);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 28%);
+  display: grid;
+  gap: 0.75rem;
+}
+
+.account-menu-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.preference-field {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.preference-field select,
+#aiHistorySearch {
+  min-height: 38px;
+  width: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--input-bg);
+  color: var(--text-primary);
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+}
+
+.account-menu-divider {
+  height: 1px;
+  background: var(--border-color);
+}
+
+.account-identity,
+.account-menu-status {
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  overflow-wrap: anywhere;
+}
+
+.account-menu-link {
+  border: 0;
+  background: none;
+  color: var(--accent-color);
+  text-align: left;
+  text-decoration: none;
+  font: inherit;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.account-menu-link:hover {
+  text-decoration: underline;
+}
+
+.account-logout {
+  color: var(--text-secondary);
+}
+
+.ai-history-panel {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--surface-color);
+  padding: 0.8rem;
+}
+
+.ai-history-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.ai-history-action {
+  min-height: 38px;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  padding: 0.4rem 0.55rem;
+  font: inherit;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.ai-history-danger {
+  color: #ff8182;
+}
+
+.ai-history-list {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.7rem;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.ai-history-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.55rem;
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  background: var(--bg-color);
+}
+
+.ai-history-open {
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-history-title,
+.ai-history-preview {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-history-title {
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.ai-history-preview {
+  margin-top: 0.2rem;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+}
+
+.ai-history-controls {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.ai-history-controls button {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 0.3rem;
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.ai-history-controls button:hover {
+  color: var(--accent-color);
+}
+
+.ai-history-empty {
+  padding: 0.7rem 0.2rem 0.2rem;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Main */
 .main-container {
   flex: 1;
@@ -1682,6 +1894,26 @@ a.music-title:hover {
 
   .ai-toggle-label {
     font-size: 0.78rem;
+  }
+
+  .topbar-actions {
+    gap: 0.35rem;
+  }
+
+  .account-menu summary {
+    padding-inline: 0.5rem;
+  }
+
+  .ai-history-heading {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  #aiHistorySearch {
+    grid-column: 1 / -1;
+  }
+
+  .ai-history-controls {
+    flex-direction: column;
   }
 
   .footer {
