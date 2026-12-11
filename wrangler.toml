@@ -9,5 +9,5 @@ binding = "AI"
 binding = "SEARCH_DB"
 database_name = "searchgay-db"
 # Replace with the production database ID after creating the D1 database.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "54c947d9-a803-4e48-8548-a2a8b7bf9a93"
 migrations_dir = "migrations"
