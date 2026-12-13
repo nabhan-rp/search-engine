@@ -103,6 +103,29 @@
   let overviewAbortController = null;
   let aiModeAbortController = null;
 
+  const TAB_PLACEHOLDERS = {
+    web: "Ketik kata kunci pencarian web...",
+    ai: "Tanya apa saja ke AI Mode...",
+    images: "Cari foto, ilustrasi, atau gambar...",
+    news: "Cari topik berita terkini...",
+    videos: "Cari video tutorial, ulasan, atau hiburan...",
+    music: "Cari judul lagu, penyanyi, atau album...",
+    shopping: "Cari produk di Tokopedia, Shopee, Blibli, Lazada...",
+    maps: "Cari nama kota, jalan, gedung, atau tempat...",
+    science: "Cari topik ilmiah, ensiklopedia, atau jurnal riset..."
+  };
+  const TAB_PLACEHOLDERS_EN = {
+    web: "Search the web...",
+    ai: "Ask anything in AI Mode...",
+    images: "Search for photos, illustrations, or images...",
+    news: "Search for the latest news...",
+    videos: "Search for tutorials, reviews, or entertainment videos...",
+    music: "Search for a song, artist, or album...",
+    shopping: "Search products on Tokopedia, Shopee, Blibli, Lazada...",
+    maps: "Search for a city, street, building, or place...",
+    science: "Search for scientific topics, encyclopedias, or research papers..."
+  };
+
   // 1. Tema (Dark / Light)
   applyPreferences(preferences);
 
@@ -136,13 +159,14 @@
 
   function localizeInterface() {
     const english = activeLanguage === "en";
+    const placeholders = english ? TAB_PLACEHOLDERS_EN : TAB_PLACEHOLDERS;
     const heroSubtitle = document.getElementById("heroSubtitle");
     if (heroSubtitle) {
       heroSubtitle.textContent = english
         ? "Search the web, images, news, videos, music, shopping, maps & research with AI"
         : "Cari web, gambar, berita, video, musik, belanja, peta & jurnal dengan dukungan AI";
     }
-    searchInput.placeholder = english ? "Type a search query..." : "Ketik kata kunci pencarian...";
+    searchInput.placeholder = placeholders[activeTab] || placeholders.web;
     document.getElementById("searchSubmitBtn").textContent = english ? "Search" : "Cari";
     const tabLabels = english
       ? { web: "🌐 All", ai: "✨ AI Mode", images: "🖼️ Images", news: "📰 News", videos: "🎬 Videos", music: "🎵 Music", shopping: "🛒 Shopping", maps: "🗺️ Maps", science: "📚 Research" }
@@ -151,14 +175,32 @@
       button.textContent = tabLabels[button.dataset.tab] || button.textContent;
     });
     accountMenuLabel.textContent = english ? "Account" : "Akun";
+    document.getElementById("accountMenuButton").setAttribute("aria-label", english ? "Account and preferences" : "Akun dan preferensi");
     signInLink.textContent = english ? "Sign in with VZ Account" : "Masuk dengan Akun VZ";
     accountMenu.querySelector(".account-menu-title").textContent = english ? "Search preferences" : "Preferensi pencarian";
+    languagePreference.closest("label").querySelector("span").textContent = english ? "Language" : "Bahasa";
     accountMenu.querySelector('a[href="https://myaccount.vz.gay"]').textContent = english ? "Manage VZ Account" : "Kelola Akun VZ";
     safeSearchPreference.closest("label").querySelector("span").textContent = english ? "Content filter" : "Penyaring konten";
     accountLogoutBtn.textContent = english ? "Sign out" : "Keluar";
     aiHistoryToggleBtn.textContent = english ? "History" : "Riwayat";
     aiHistoryNewBtn.textContent = english ? "New conversation" : "Percakapan Baru";
+    aiResetChatBtn.textContent = english ? "New conversation" : "Percakapan Baru";
     aiHistorySearch.placeholder = english ? "Search conversations..." : "Cari percakapan...";
+    aiFollowupInput.placeholder = english ? "Ask a follow-up in AI Mode..." : "Tanyakan lebih lanjut di AI Mode...";
+    document.getElementById("aiFollowupForm").querySelector("button").textContent = english ? "Send" : "Kirim";
+    groundingAutoBtn.textContent = english ? "⚡ Auto (Save)" : "⚡ Otomatis (Hemat)";
+    groundingAutoBtn.title = english
+      ? "Save Brave quota: use free Workers AI unless fresh web data is needed"
+      : "Hemat kuota Brave: otomatis pakai Workers AI gratis kecuali butuh data web terbaru";
+    groundingWebBtn.textContent = english ? "🌐 Web Live" : "🌐 Web Live";
+    groundingWebBtn.title = english
+      ? "Always fetch the latest references from web search"
+      : "Selalu ambil referensi terbaru dari pencarian web";
+    groundingPureAiBtn.textContent = english ? "🧠 Pure AI (0 Web quota)" : "🧠 Murni AI (0 Kuota Web)";
+    groundingPureAiBtn.title = english
+      ? "Use free Cloudflare Workers AI only, without using Brave Search quota"
+      : "100% pakai kuota gratis Cloudflare Workers AI tanpa menyentuh kuota Brave Search";
+    document.querySelector(".ai-submode-group").setAttribute("aria-label", english ? "AI Mode context sources" : "Sumber Konteks AI Mode");
     aiHistoryTrashBtn.textContent = english
       ? `Recycle bin (${aiTrashCount})`
       : `Tempat sampah (${aiTrashCount})`;
@@ -170,6 +212,12 @@
     Array.from(safeSearchPreference.options).forEach((option, index) => {
       option.textContent = safeLabels[index];
     });
+    document.getElementById("themeToggle").setAttribute("aria-label", english ? "Change theme" : "Ganti Tema");
+    document.getElementById("themeToggle").title = english ? "Change theme" : "Ganti Tema";
+    document.getElementById("searchSubmitBtn").setAttribute("aria-label", english ? "Search" : "Cari");
+    document.getElementById("searchTabs").setAttribute("aria-label", english ? "Search categories" : "Kategori Pencarian");
+    document.getElementById("aiHistoryPanel").setAttribute("aria-label", english ? "Conversation history" : "Riwayat percakapan");
+    if (activeTab === "ai" && !aiTurns.length) renderAiEmptyState();
   }
 
   function savePreferences() {
@@ -373,18 +421,6 @@
   }
 
   // 4. Sinkronisasi UI Tab
-  const TAB_PLACEHOLDERS = {
-    web: "Ketik kata kunci pencarian web...",
-    ai: "Tanya apa saja ke AI Mode...",
-    images: "Cari foto, ilustrasi, atau gambar...",
-    news: "Cari topik berita terkini...",
-    videos: "Cari video tutorial, ulasan, atau hiburan...",
-    music: "Cari judul lagu, penyanyi, atau album...",
-    shopping: "Cari produk di Tokopedia, Shopee, Blibli, Lazada...",
-    maps: "Cari nama kota, jalan, gedung, atau tempat...",
-    science: "Cari topik ilmiah, ensiklopedia, atau jurnal riset..."
-  };
-
   function updateTabUi() {
     const isAi = activeTab === "ai";
     searchTabsEl.querySelectorAll(".search-tab").forEach((btn) => {
@@ -399,7 +435,8 @@
     mainContainer.classList.toggle("is-wide", WIDE_TABS.has(activeTab));
     webSearchView.hidden = isAi;
     aiModeView.hidden = !isAi;
-    searchInput.placeholder = TAB_PLACEHOLDERS[activeTab] || TAB_PLACEHOLDERS.web;
+    const placeholders = activeLanguage === "en" ? TAB_PLACEHOLDERS_EN : TAB_PLACEHOLDERS;
+    searchInput.placeholder = placeholders[activeTab] || placeholders.web;
   }
 
   function updateGroundingUi() {
@@ -1114,20 +1151,23 @@
     aiResetChatBtn.hidden = true;
     aiSearchStatus.hidden = true;
 
+    const english = activeLanguage === "en";
     const notConfigured = aiConfigLoaded && aiConfig && !aiConfig.configured;
 
     if (notConfigured) {
       aiThreadContainer.innerHTML = `
         <div class="ai-empty-state">
-          <h2>⚙️ Aktifkan Binding Workers AI</h2>
+          <h2>${english ? "⚙️ Enable the Workers AI binding" : "⚙️ Aktifkan Binding Workers AI"}</h2>
           <p>${escapeHtml(
-            customMessage ||
-              "Tambahkan 1 binding Workers AI di proyek Cloudflare Pages Anda untuk mengaktifkan AI Overview & AI Mode."
+            (english ? "" : customMessage) ||
+              (english
+                ? "Add one Workers AI binding to your Cloudflare Pages project to enable AI Overview and AI Mode."
+                : "Tambahkan 1 binding Workers AI di proyek Cloudflare Pages Anda untuk mengaktifkan AI Overview & AI Mode.")
           )}</p>
           <ol class="ai-setup-steps">
-            <li>Buka proyek Pages ini di <strong>Cloudflare Dashboard &rarr; Settings &rarr; Bindings</strong>.</li>
-            <li>Klik <strong>+ Add &rarr; Workers AI</strong>, isi <strong>Variable name</strong> dengan <code>AI</code>, lalu <strong>Save</strong>.</li>
-            <li>Buka tab <strong>Deployments &rarr; Retry deployment</strong> agar langsung aktif.</li>
+            <li>${english ? "Open this Pages project in" : "Buka proyek Pages ini di"} <strong>Cloudflare Dashboard &rarr; Settings &rarr; Bindings</strong>.</li>
+            <li>${english ? 'Click <strong>+ Add &rarr; Workers AI</strong>, set <strong>Variable name</strong> to <code>AI</code>, then <strong>Save</strong>.' : 'Klik <strong>+ Add &rarr; Workers AI</strong>, isi <strong>Variable name</strong> dengan <code>AI</code>, lalu <strong>Save</strong>.'}</li>
+            <li>${english ? "Open" : "Buka tab"} <strong>Deployments &rarr; Retry deployment</strong> ${english ? "to activate it." : "agar langsung aktif."}</li>
           </ol>
         </div>
       `;
@@ -1136,11 +1176,11 @@
 
     aiThreadContainer.innerHTML = `
       <div class="ai-empty-state">
-        <h2>✨ AI Mode (Llama 3.3 70B • Hemat Kuota Web)</h2>
+        <h2>${english ? "✨ AI Mode (Llama 3.3 70B • Save web quota)" : "✨ AI Mode (Llama 3.3 70B • Hemat Kuota Web)"}</h2>
         <p>
-          Tanyakan topik mendalam, perbandingan, coding, atau rangkuman web seperti <strong>Google AI Mode</strong>.
-          Pada mode <strong>⚡ Otomatis (Hemat)</strong>, pertanyaan umum &amp; tindak lanjut memakai kuota harian gratis
-          <strong>Cloudflare Workers AI</strong> tanpa memotong kuota Brave Search API Anda.
+          ${english
+            ? 'Ask about in-depth topics, comparisons, coding, or web summaries like <strong>Google AI Mode</strong>. In <strong>⚡ Auto (Save)</strong> mode, general questions and follow-ups use your free daily <strong>Cloudflare Workers AI</strong> quota without using your Brave Search API quota.'
+            : 'Tanyakan topik mendalam, perbandingan, coding, atau rangkuman web seperti <strong>Google AI Mode</strong>. Pada mode <strong>⚡ Otomatis (Hemat)</strong>, pertanyaan umum &amp; tindak lanjut memakai kuota harian gratis <strong>Cloudflare Workers AI</strong> tanpa memotong kuota Brave Search API Anda.'}
         </p>
       </div>
     `;
