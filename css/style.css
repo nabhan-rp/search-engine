@@ -1204,8 +1204,8 @@ a.ai-chunk-title:hover {
 }
 
 .ai-followup-form {
-  display: flex;
-  gap: 0.5rem;
+  display: grid;
+  gap: 0.35rem;
   margin-top: 0.25rem;
 }
 
@@ -1213,19 +1213,38 @@ a.ai-chunk-title:hover {
   display: none;
 }
 
+.ai-followup-composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
 .ai-followup-input {
   flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  max-height: 9rem;
   background: var(--input-bg);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
-  border-radius: 999px;
-  padding: 0.65rem 1.1rem;
+  border-radius: 18px;
+  padding: 0.7rem 1rem;
   font-size: 0.92rem;
+  font-family: inherit;
+  line-height: 1.45;
   outline: none;
+  resize: none;
+  overflow-y: auto;
 }
 
 .ai-followup-input:focus {
   border-color: var(--ai-accent);
+}
+
+.ai-followup-hint {
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  padding-left: 0.35rem;
 }
 
 .ai-followup-submit {
@@ -1241,6 +1260,96 @@ a.ai-chunk-title:hover {
 
 .ai-followup-submit:hover {
   opacity: 0.92;
+}
+
+.ai-quote-preview {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--ai-accent);
+  border-radius: 10px;
+  background: var(--ai-accent-soft);
+}
+
+.ai-quote-preview[hidden] {
+  display: none;
+}
+
+.ai-quote-preview-content {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.ai-quote-preview-label {
+  color: var(--ai-accent);
+  font-size: 0.73rem;
+  font-weight: 700;
+}
+
+.ai-quote-preview-text {
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ai-quote-clear {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ai-quote-clear:hover {
+  color: var(--text-primary);
+}
+
+.ai-quote-selection-action {
+  position: fixed;
+  z-index: 50;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--ai-accent);
+  border-radius: 8px;
+  background: var(--surface-elevated);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 28%);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ai-quote-selection-action:hover {
+  background: var(--ai-accent-soft);
+}
+
+.ai-turn-quote {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.65rem 0.8rem;
+  border-left: 3px solid var(--ai-accent);
+  border-radius: 0 8px 8px 0;
+  background: var(--ai-accent-soft);
+}
+
+.ai-turn-quote-label {
+  color: var(--ai-accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.ai-turn-quote-text {
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 /* Pagination */

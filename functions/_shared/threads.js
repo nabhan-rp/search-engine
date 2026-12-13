@@ -24,6 +24,7 @@ export function sanitizeTurn(raw) {
   if (!raw || typeof raw !== "object") return null;
   const question = typeof raw.question === "string" ? raw.question.trim().slice(0, 1000) : "";
   const answer = typeof raw.answer === "string" ? raw.answer.slice(0, 16000) : "";
+  const quote = typeof raw.quote === "string" ? raw.quote.trim().slice(0, 360) : "";
   if (!question) return null;
   const sources = Array.isArray(raw.sources)
     ? raw.sources.slice(0, 6).map(sanitizeSource).filter(Boolean)
@@ -34,6 +35,7 @@ export function sanitizeTurn(raw) {
   const origins = new Set(["overview_8b", "reused_web", "reused_context", "brave_live", "pure_ai"]);
   return {
     question,
+    ...(quote ? { quote } : {}),
     answer,
     sources,
     followups,

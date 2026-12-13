@@ -198,15 +198,26 @@
           <div id="aiThreadContainer" class="ai-thread-container"></div>
 
           <form id="aiFollowupForm" class="ai-followup-form" hidden>
-            <input
-              type="text"
-              id="aiFollowupInput"
-              class="ai-followup-input"
-              placeholder="Tanyakan lebih lanjut di AI Mode..."
-              autocomplete="off"
-            />
-            <button type="submit" class="ai-followup-submit">Kirim</button>
+            <div id="aiQuotePreview" class="ai-quote-preview" role="status" hidden>
+              <div class="ai-quote-preview-content">
+                <span id="aiQuotePreviewLabel" class="ai-quote-preview-label">Teks yang dikutip</span>
+                <span id="aiQuotePreviewText" class="ai-quote-preview-text"></span>
+              </div>
+              <button type="button" id="aiQuoteClearBtn" class="ai-quote-clear" aria-label="Hapus kutipan">&times;</button>
+            </div>
+            <div class="ai-followup-composer-row">
+              <textarea
+                id="aiFollowupInput"
+                class="ai-followup-input"
+                placeholder="Tanyakan lebih lanjut di AI Mode..."
+                autocomplete="off"
+                rows="1"
+              ></textarea>
+              <button type="submit" class="ai-followup-submit">Kirim</button>
+            </div>
+            <p id="aiFollowupHint" class="ai-followup-hint">Enter untuk mengirim · Shift+Enter untuk baris baru</p>
           </form>
+          <button type="button" id="aiQuoteSelectionAction" class="ai-quote-selection-action" hidden></button>
         </div>
       </section>
     </main>
@@ -333,7 +344,9 @@
           </summary>
           <div class="changelog-content footer-panel-content">
             <div data-ui-language="id">
-              <h2>Terbaru v1.4.0</h2>
+              <h2>Terbaru v1.5.0</h2>
+              <p><strong>Kutipan AI Mode &amp; composer multiline:</strong> pilih teks dari jawaban AI untuk menyertakannya sebagai konteks pertanyaan lanjutan. Tekan <kbd>Enter</kbd> untuk mengirim atau <kbd>Shift</kbd>+<kbd>Enter</kbd> untuk membuat baris baru.</p>
+              <h2>v1.4.0</h2>
               <p><strong>Bahasa AI &amp; tempat sampah:</strong> AI Mode dan AI Overview mengikuti bahasa kueri; riwayat percakapan yang dihapus dapat dipulihkan selama 14 hari sebelum dihapus permanen. Label dan panduan antarmuka kini mengikuti bahasa pilihan.</p>
               <h2>v1.3.0</h2>
               <p><strong>Multi-Vertical Search Engine:</strong> kini dilengkapi tab pencarian lengkap meliputi <em>Semua (Web)</em>, <em>AI Mode (8B &rarr; 70B)</em>, <em>Gambar (Lightbox)</em>, <em>Berita</em>, <em>Video</em>, <em>Musik (Preview Audio)</em>, <em>Belanja</em>, <em>Peta Interaktif</em>, serta <em>Ilmu &amp; Jurnal</em>.</p>
@@ -345,7 +358,9 @@
               <p><strong>GaySearch:</strong> mesin telusur independen berbasis API Brave Search Index.</p>
             </div>
             <div data-ui-language="en" hidden>
-              <h2>Latest v1.4.0</h2>
+              <h2>Latest v1.5.0</h2>
+              <p><strong>AI Mode quotes &amp; multiline composer:</strong> select text from an AI answer to include it as context for a follow-up. Press <kbd>Enter</kbd> to send or <kbd>Shift</kbd>+<kbd>Enter</kbd> to add a new line.</p>
+              <h2>v1.4.0</h2>
               <p><strong>AI languages &amp; recycle bin:</strong> AI Mode and AI Overview follow the query language; deleted conversations can be restored for 14 days before permanent deletion. Interface labels and guides now follow your selected language.</p>
               <h2>v1.3.0</h2>
               <p><strong>Multi-Vertical Search Engine:</strong> adds search tabs for <em>All (Web)</em>, <em>AI Mode (8B &rarr; 70B)</em>, <em>Images (Lightbox)</em>, <em>News</em>, <em>Videos</em>, <em>Music (Audio Preview)</em>, <em>Shopping</em>, <em>Interactive Maps</em>, and <em>Research</em>.</p>
