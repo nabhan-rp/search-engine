@@ -89,7 +89,12 @@ export function sessionCookie(value, maxAge) {
 export function isSameOriginMutation(request) {
   const origin = request.headers.get("Origin");
   const fetchSite = request.headers.get("Sec-Fetch-Site");
-  return origin === new URL(request.url).origin && (!fetchSite || fetchSite === "same-origin");
+  if (fetchSite && fetchSite !== "same-origin") return false;
+  try {
+    return origin === getRequestOrigin(request);
+  } catch {
+    return false;
+  }
 }
 
 export async function getSession(request, env) {
