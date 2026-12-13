@@ -1634,7 +1634,11 @@
     accountIdentity.textContent = signedIn
       ? currentUser.name || currentUser.email || (activeLanguage === "en" ? "Signed in" : "Sudah masuk")
       : "";
-    if (signedIn && !accountMenuStatus.textContent) {
+    const defaultStatusMessages = [
+      "Preferences and AI history sync to your account.",
+      "Preferensi dan riwayat AI tersimpan di akun Anda."
+    ];
+    if (signedIn && (!accountMenuStatus.textContent || defaultStatusMessages.includes(accountMenuStatus.textContent))) {
       accountMenuStatus.textContent = activeLanguage === "en"
         ? "Preferences and AI history sync to your account."
         : "Preferensi dan riwayat AI tersimpan di akun Anda.";
@@ -1908,6 +1912,7 @@
 
   languagePreference.addEventListener("change", () => {
     updatePreference("language", languagePreference.value);
+    renderAccountState();
     if (activeTab !== "ai" && currentQuery) runVerticalSearch(currentQuery, currentPage, activeTab);
   });
   safeSearchPreference.addEventListener("change", () => {
