@@ -11,6 +11,7 @@ maintainer; jangan menautkannya dari UI publik.
 - Binding Workers AI: `AI`
 - Binding D1: `SEARCH_DB`, database `searchgay-db`
 - Migrasi awal: [`../migrations/0001_init.sql`](../migrations/0001_init.sql)
+- Tempat sampah percakapan AI: [`../migrations/0002_ai_thread_recycle_bin.sql`](../migrations/0002_ai_thread_recycle_bin.sql)
 - OIDC issuer: `https://accounts.vz.gay`
 - Callback produksi: `https://search.vz.gay/auth/callback`
 
@@ -50,7 +51,9 @@ bukan di repository.
 Untuk database baru, buat database D1 terlebih dahulu, pasang ID-nya di
 `wrangler.toml`, lalu jalankan langkah pemeriksaan dan penerapan migrasi di
 atas. `0001_init.sql` membuat tabel otorisasi PKCE, sesi, preferensi, dan
-riwayat AI. Terapkan pada database baru sebelum mengaktifkan fitur akun.
+riwayat AI. Migrasi berikutnya menambahkan tempat sampah percakapan AI dengan
+masa pemulihan 14 hari. Terapkan semua migrasi pada database baru sebelum
+mengaktifkan fitur akun.
 
 ## Binding dan konfigurasi akun
 

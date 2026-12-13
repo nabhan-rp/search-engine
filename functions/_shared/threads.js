@@ -1,6 +1,13 @@
 export const MAX_THREADS_PER_USER = 100;
 export const MAX_TURNS_PER_THREAD = 60;
 export const MAX_THREAD_JSON_CHARS = 280000;
+export const THREAD_TRASH_RETENTION_DAYS = 14;
+const THREAD_TRASH_RETENTION_MS = THREAD_TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+export async function purgeExpiredThreads(db, now = Date.now()) {
+  const cutoff = new Date(now - THREAD_TRASH_RETENTION_MS).toISOString();
+  await db.prepare("DELETE FROM ai_threads WHERE deleted_at IS NOT NULL AND deleted_at <= ?").bind(cutoff).run();
+}
 
 export function sanitizeThreadInput(raw) {
   if (!raw || typeof raw !== "object") return null;
@@ -81,6 +88,7 @@ export function threadSummary(row) {
     turnCount: turns.length,
     preview: turns.at(-1)?.question || "",
     createdAt: row.created_at,
-    updatedAt: row.updated_at
+    updatedAt: row.updated_at,
+    deletedAt: row.deleted_at || null
   };
 }

@@ -52,6 +52,7 @@
   const aiHistorySearch = document.getElementById("aiHistorySearch");
   const aiHistoryList = document.getElementById("aiHistoryList");
   const aiHistoryNewBtn = document.getElementById("aiHistoryNewBtn");
+  const aiHistoryTrashBtn = document.getElementById("aiHistoryTrashBtn");
   const aiHistoryClearBtn = document.getElementById("aiHistoryClearBtn");
 
   const VALID_TABS = new Set([
@@ -76,6 +77,8 @@
   let activeSafeSearch = preferences.safeSearch;
   let currentUser = null;
   let aiThreads = [];
+  let aiHistoryView = "active";
+  let aiTrashCount = 0;
   let activeThreadId = null;
   let activeThreadTitle = "";
   let activeThreadPinned = false;
@@ -155,8 +158,14 @@
     accountLogoutBtn.textContent = english ? "Sign out" : "Keluar";
     aiHistoryToggleBtn.textContent = english ? "History" : "Riwayat";
     aiHistoryNewBtn.textContent = english ? "New conversation" : "Percakapan Baru";
-    aiHistoryClearBtn.textContent = english ? "Clear all" : "Hapus semua";
     aiHistorySearch.placeholder = english ? "Search conversations..." : "Cari percakapan...";
+    aiHistoryTrashBtn.textContent = english
+      ? `Recycle bin (${aiTrashCount})`
+      : `Tempat sampah (${aiTrashCount})`;
+    aiHistoryTrashBtn.setAttribute("aria-pressed", String(aiHistoryView === "trash"));
+    aiHistoryClearBtn.textContent = aiHistoryView === "trash"
+      ? (english ? "Empty trash" : "Kosongkan tempat sampah")
+      : (english ? "Move all to trash" : "Pindahkan semua ke tempat sampah");
     const safeLabels = english ? ["Strict", "Moderate", "Off"] : ["Ketat", "Sedang", "Nonaktif"];
     Array.from(safeSearchPreference.options).forEach((option, index) => {
       option.textContent = safeLabels[index];
@@ -1635,15 +1644,19 @@
   async function loadAiThreadList() {
     if (!currentUser) {
       aiThreads = [];
+      aiTrashCount = 0;
       renderAiThreadList();
       return;
     }
     try {
       const query = aiHistorySearch.value.trim();
-      const response = await fetch(`/api/ai/threads${query ? `?q=${encodeURIComponent(query)}` : ""}`, { cache: "no-store" });
+      const params = new URLSearchParams({ view: aiHistoryView });
+      if (query) params.set("q", query);
+      const response = await fetch(`/api/ai/threads?${params}`, { cache: "no-store" });
       if (!response.ok) throw new Error("History unavailable");
       const data = await response.json();
       aiThreads = Array.isArray(data.threads) ? data.threads : [];
+      aiTrashCount = Number(data.trashCount || 0);
       renderAiThreadList();
     } catch {
       aiHistoryList.innerHTML = `<p class="ai-history-empty">${activeLanguage === "en" ? "History could not be loaded." : "Riwayat belum dapat dimuat."}</p>`;
@@ -1655,27 +1668,63 @@
     if (!currentUser) {
       aiHistoryList.innerHTML = `<p class="ai-history-empty">${english ? "Sign in to save and revisit conversations." : "Masuk untuk menyimpan dan membuka kembali percakapan."}</p>`;
       aiHistoryClearBtn.hidden = true;
+      aiHistoryTrashBtn.hidden = true;
       return;
     }
+    aiHistoryTrashBtn.hidden = false;
+    aiHistoryTrashBtn.textContent = english
+      ? `Recycle bin (${aiTrashCount})`
+      : `Tempat sampah (${aiTrashCount})`;
+    aiHistoryTrashBtn.setAttribute("aria-pressed", String(aiHistoryView === "trash"));
+    aiHistoryClearBtn.textContent = aiHistoryView === "trash"
+      ? (english ? "Empty trash" : "Kosongkan tempat sampah")
+      : (english ? "Move all to trash" : "Pindahkan semua ke tempat sampah");
     const visibleThreads = aiThreads;
-    aiHistoryClearBtn.hidden = aiThreads.length === 0;
+    aiHistoryClearBtn.hidden = aiHistoryView === "trash"
+      ? aiTrashCount === 0
+      : aiThreads.length === 0;
     if (!visibleThreads.length) {
-      aiHistoryList.innerHTML = `<p class="ai-history-empty">${english ? "No matching conversations." : "Tidak ada percakapan yang cocok."}</p>`;
+      aiHistoryList.innerHTML = `<p class="ai-history-empty">${aiHistoryView === "trash"
+        ? (english ? "The recycle bin is empty." : "Tempat sampah kosong.")
+        : (english ? "No matching conversations." : "Tidak ada percakapan yang cocok.")}</p>`;
       return;
     }
-    aiHistoryList.innerHTML = visibleThreads.map((thread) => `
-      <article class="ai-history-row">
-        <button type="button" class="ai-history-open" data-thread-open="${escapeHtml(thread.id)}">
-          <span class="ai-history-title">${thread.pinned ? "📌 " : ""}${escapeHtml(thread.title)}</span>
-          <span class="ai-history-preview">${escapeHtml(thread.preview || (english ? "Empty conversation" : "Percakapan kosong"))}</span>
-        </button>
-        <div class="ai-history-controls">
-          <button type="button" data-thread-action="pin" data-thread-id="${escapeHtml(thread.id)}">${thread.pinned ? (english ? "Unpin" : "Lepas") : (english ? "Pin" : "Sematkan")}</button>
-          <button type="button" data-thread-action="rename" data-thread-id="${escapeHtml(thread.id)}">${english ? "Rename" : "Ubah nama"}</button>
-          <button type="button" data-thread-action="delete" data-thread-id="${escapeHtml(thread.id)}">${english ? "Delete" : "Hapus"}</button>
-        </div>
-      </article>
-    `).join("");
+    aiHistoryList.innerHTML = visibleThreads.map((thread) => {
+      const title = `${thread.pinned && aiHistoryView === "active" ? "📌 " : ""}${escapeHtml(thread.title)}`;
+      const preview = escapeHtml(thread.preview || (english ? "Empty conversation" : "Percakapan kosong"));
+      if (aiHistoryView === "trash") {
+        const remainingDays = Math.max(
+          1,
+          Math.ceil((Date.parse(thread.deletedAt) + 14 * 24 * 60 * 60 * 1000 - Date.now()) / (24 * 60 * 60 * 1000))
+        );
+        return `
+          <article class="ai-history-row">
+            <div class="ai-history-open">
+              <span class="ai-history-title">${title}</span>
+              <span class="ai-history-preview">${preview}</span>
+              <span class="ai-history-expiry">${english ? `Auto-deletes in ${remainingDays} day(s)` : `Dihapus otomatis dalam ${remainingDays} hari`}</span>
+            </div>
+            <div class="ai-history-controls">
+              <button type="button" data-thread-action="restore" data-thread-id="${escapeHtml(thread.id)}">${english ? "Restore" : "Pulihkan"}</button>
+              <button type="button" data-thread-action="delete-permanently" data-thread-id="${escapeHtml(thread.id)}">${english ? "Delete forever" : "Hapus permanen"}</button>
+            </div>
+          </article>
+        `;
+      }
+      return `
+        <article class="ai-history-row">
+          <button type="button" class="ai-history-open" data-thread-open="${escapeHtml(thread.id)}">
+            <span class="ai-history-title">${title}</span>
+            <span class="ai-history-preview">${preview}</span>
+          </button>
+          <div class="ai-history-controls">
+            <button type="button" data-thread-action="pin" data-thread-id="${escapeHtml(thread.id)}">${thread.pinned ? (english ? "Unpin" : "Lepas") : (english ? "Pin" : "Sematkan")}</button>
+            <button type="button" data-thread-action="rename" data-thread-id="${escapeHtml(thread.id)}">${english ? "Rename" : "Ubah nama"}</button>
+            <button type="button" data-thread-action="delete" data-thread-id="${escapeHtml(thread.id)}">${english ? "Delete" : "Hapus"}</button>
+          </div>
+        </article>
+      `;
+    }).join("");
   }
 
   async function openAiThread(id) {
@@ -1768,11 +1817,35 @@
     const thread = aiThreads.find((item) => item.id === id);
     if (!thread) return;
     const action = button.dataset.threadAction;
-    if (action === "delete") {
-      const confirmed = window.confirm(activeLanguage === "en" ? "Delete this conversation?" : "Hapus percakapan ini?");
+    if (action === "delete" || action === "delete-permanently") {
+      const message = action === "delete-permanently"
+        ? (activeLanguage === "en" ? "Permanently delete this conversation? This cannot be undone." : "Hapus percakapan ini secara permanen? Tindakan ini tidak dapat dibatalkan.")
+        : (activeLanguage === "en" ? "Move this conversation to the recycle bin? It will be permanently deleted after 14 days." : "Pindahkan percakapan ini ke tempat sampah? Percakapan akan dihapus permanen setelah 14 hari.");
+      const confirmed = window.confirm(message);
       if (!confirmed) return;
-      await fetch(`/api/ai/threads/${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (activeThreadId === id) resetAiConversation(true);
+      const response = action === "delete-permanently"
+        ? await fetch(`/api/ai/threads/${encodeURIComponent(id)}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "delete-permanently" })
+          })
+        : await fetch(`/api/ai/threads/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!response.ok) {
+        accountMenuStatus.textContent = activeLanguage === "en" ? "Could not delete that conversation." : "Percakapan tidak dapat dihapus.";
+        return;
+      }
+      if (action === "delete" && activeThreadId === id) resetAiConversation(true);
+    } else if (action === "restore") {
+      const response = await fetch(`/api/ai/threads/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "restore" })
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        accountMenuStatus.textContent = data.error || (activeLanguage === "en" ? "Could not restore that conversation." : "Percakapan tidak dapat dipulihkan.");
+        return;
+      }
     } else if (action === "rename") {
       const title = window.prompt(activeLanguage === "en" ? "Conversation title" : "Judul percakapan", thread.title);
       if (!title?.trim()) return;
@@ -1805,6 +1878,8 @@
     await fetch("/api/auth/logout", { method: "POST" });
     currentUser = null;
     aiThreads = [];
+    aiHistoryView = "active";
+    aiTrashCount = 0;
     resetAiConversation(true);
     applyPreferences(anonymousPreferences);
     renderAccountState();
@@ -1818,6 +1893,10 @@
   });
   aiHistorySearch.addEventListener("input", () => void loadAiThreadList());
   aiHistoryList.addEventListener("click", (event) => void handleAiHistoryAction(event));
+  aiHistoryTrashBtn.addEventListener("click", () => {
+    aiHistoryView = aiHistoryView === "trash" ? "active" : "trash";
+    void loadAiThreadList();
+  });
   aiHistoryNewBtn.addEventListener("click", () => {
     activeThreadTitle = "";
     activeThreadPinned = false;
@@ -1826,10 +1905,18 @@
     aiHistoryToggleBtn.setAttribute("aria-expanded", "false");
   });
   aiHistoryClearBtn.addEventListener("click", async () => {
-    const confirmed = window.confirm(activeLanguage === "en" ? "Delete all saved conversations?" : "Hapus semua percakapan tersimpan?");
+    const emptyTrash = aiHistoryView === "trash";
+    const message = emptyTrash
+      ? (activeLanguage === "en" ? "Permanently delete all conversations in the recycle bin?" : "Hapus permanen semua percakapan di tempat sampah?")
+      : (activeLanguage === "en" ? "Move all saved conversations to the recycle bin?" : "Pindahkan semua percakapan tersimpan ke tempat sampah?");
+    const confirmed = window.confirm(message);
     if (!confirmed) return;
-    await fetch("/api/ai/threads", { method: "DELETE" });
-    resetAiConversation(true);
+    const response = await fetch(`/api/ai/threads${emptyTrash ? "?view=trash" : ""}`, { method: "DELETE" });
+    if (!response.ok) {
+      accountMenuStatus.textContent = activeLanguage === "en" ? "Could not update saved conversations." : "Riwayat percakapan tidak dapat diperbarui.";
+      return;
+    }
+    if (!emptyTrash && activeThreadId) resetAiConversation(true);
     await loadAiThreadList();
   });
 

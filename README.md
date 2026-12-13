@@ -12,7 +12,7 @@ Mesin pencari web independen berbasis **Cloudflare Pages + Pages Functions**, **
   - **Reuse Otomatis (0 Kuota Brave):** Berpindah dari tab *Web Search* ke *AI Mode* atau mengajukan pertanyaan lanjutan (*follow-up*) menggunakan konteks yang sudah ada tanpa memotong kuota Brave baru.
   - **⚡ Otomatis (Hemat):** Pertanyaan umum, coding, matematika, atau terjemahan dijawab langsung oleh kuota harian gratis **Workers AI** (10.000 Neurons/hari), dan hanya memanggil Brave Search (dengan cache edge 1 jam) saat butuh fakta/berita web terkini.
   - **🧠 Murni AI (0 Kuota Web) & 🌐 Web Live:** Kendali penuh di tangan pengguna.
-- **👤 Akun VZ (opsional)** — Pencarian tetap publik. Pengguna yang masuk dapat menyinkronkan bahasa, filter konten, tema, dan riwayat percakapan AI yang bisa dicari, dibuka kembali, disematkan, diganti nama, atau dihapus.
+- **👤 Akun VZ (opsional)** — Pencarian tetap publik. Pengguna yang masuk dapat menyinkronkan bahasa, filter konten, tema, dan riwayat percakapan AI yang bisa dicari, dibuka kembali, disematkan, diganti nama, atau dipulihkan dari tempat sampah selama 14 hari sebelum dihapus permanen.
 - Pencarian Bahasa Indonesia menargetkan region Indonesia; Brave Search API tidak mendukung kode bahasa `id` untuk parameter filter bahasa.
 - Jawaban AI mengikuti bahasa utama pertanyaan pengguna; preferensi bahasa antarmuka menjadi fallback jika bahasa pertanyaan tidak dapat dikenali.
 - **🔍 OpenSearch (`/opensearch.xml`)** — Dapat ditambahkan langsung sebagai mesin telusur bawaan browser.
@@ -34,6 +34,7 @@ Salin ID D1 yang dibuat ke `database_id` dalam `wrangler.toml`, lalu terapkan mi
 ```bash
 npx wrangler d1 migrations apply searchgay-db --remote
 ```
+Perintah ini juga menerapkan migrasi terbaru pada database yang sudah dibuat sebelumnya.
 
 Binding `SEARCH_DB` dan Workers AI `AI` tercantum di file yang sama. Tidak dibutuhkan Workers Service Binding.
 
