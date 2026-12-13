@@ -59,12 +59,17 @@ export function getRequestOrigin(request) {
 
   const forwardedHost = request.headers.get("X-Forwarded-Host") || "";
   const forwardedProto = request.headers.get("X-Forwarded-Proto") || "";
-  if (!forwardedHost || /[\s,/@\\]/.test(forwardedHost) || forwardedProto !== "https") {
+  if (
+    !forwardedHost ||
+    /[\s,/@\\]/.test(forwardedHost) ||
+    (forwardedProto && forwardedProto !== "https")
+  ) {
     throw new Error("Invalid forwarded request origin");
   }
 
-  const forwardedUrl = new URL(`${forwardedProto}://${forwardedHost}`);
+  const forwardedUrl = new URL(`${requestUrl.protocol}//${forwardedHost}`);
   if (
+    requestUrl.protocol !== "https:" ||
     forwardedUrl.protocol !== "https:" ||
     forwardedUrl.username ||
     forwardedUrl.password ||
