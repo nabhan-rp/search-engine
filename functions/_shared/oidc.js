@@ -3,6 +3,7 @@ import {
   base64UrlEncode,
   getDatabase,
   getOidcSettings,
+  getRequestOrigin,
   randomToken,
   sessionCookie,
   sha256Hex
@@ -35,11 +36,11 @@ export async function beginOidcLogin(request, env) {
 
   const { issuer, clientId } = getOidcSettings(env);
   const discovery = await getDiscovery(issuer);
-  const redirectUri = env.OIDC_REDIRECT_URI || new URL("/auth/callback", request.url).toString();
+  const redirectUri = env.OIDC_REDIRECT_URI || new URL("/auth/callback", getRequestOrigin(request)).toString();
   const callbackUrl = new URL(redirectUri);
   if (
     (callbackUrl.protocol !== "https:" && callbackUrl.hostname !== "localhost") ||
-    callbackUrl.origin !== new URL(request.url).origin ||
+    callbackUrl.origin !== getRequestOrigin(request) ||
     callbackUrl.pathname !== "/auth/callback" ||
     callbackUrl.search ||
     callbackUrl.hash
@@ -105,7 +106,8 @@ export async function finishOidcLogin(request, env) {
     .first();
   if (!authorization) return accountRedirect("failed");
   const callbackUrl = new URL(authorization.redirect_uri);
-  if (callbackUrl.origin !== url.origin || callbackUrl.pathname !== url.pathname) {
+  if (callbackUrl.origin !== getRequestOrigin(request) || callbackUrl.pathname !== url.pathname) {
+    console.error("OIDC callback rejected", "request origin does not match stored redirect URI");
     return accountRedirect("failed");
   }
 

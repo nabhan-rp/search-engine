@@ -48,6 +48,35 @@ export function getCookie(request, name) {
   return "";
 }
 
+export function getRequestOrigin(request) {
+  const requestUrl = new URL(request.url);
+  if (
+    request.headers.get("X-Proxy-Origin") !== "vz-wildcard-proxy" ||
+    !requestUrl.hostname.endsWith(".pages.dev")
+  ) {
+    return requestUrl.origin;
+  }
+
+  const forwardedHost = request.headers.get("X-Forwarded-Host") || "";
+  const forwardedProto = request.headers.get("X-Forwarded-Proto") || "";
+  if (!forwardedHost || /[\s,/@\\]/.test(forwardedHost) || forwardedProto !== "https") {
+    throw new Error("Invalid forwarded request origin");
+  }
+
+  const forwardedUrl = new URL(`${forwardedProto}://${forwardedHost}`);
+  if (
+    forwardedUrl.protocol !== "https:" ||
+    forwardedUrl.username ||
+    forwardedUrl.password ||
+    forwardedUrl.pathname !== "/" ||
+    forwardedUrl.search ||
+    forwardedUrl.hash
+  ) {
+    throw new Error("Invalid forwarded request origin");
+  }
+  return forwardedUrl.origin;
+}
+
 export function sessionCookie(value, maxAge) {
   return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 }
