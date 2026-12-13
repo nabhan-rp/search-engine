@@ -67,7 +67,7 @@ async function handleAiOverview(context, { query, clientSources, skipCache, lang
   cacheUrl.search = "";
   cacheUrl.searchParams.set("q", query.toLowerCase());
   cacheUrl.searchParams.set("m", model);
-  cacheUrl.searchParams.set("lang", language);
+  cacheUrl.searchParams.set("lang", `${language}-query-language-v1`);
   const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
 
   if (!skipCache && cache) {
@@ -113,7 +113,8 @@ async function handleAiOverview(context, { query, clientSources, skipCache, lang
         content: [
           "Anda adalah asisten AI ringkasan pencarian untuk mesin pencari search.vz.gay.",
           "Jawab atau rangkum informasi berdasarkan kueri pengguna HANYA menggunakan fakta dari cuplikan hasil pencarian web yang diberikan.",
-          `Gunakan ${language === "en" ? "English" : "Bahasa Indonesia"}, kecuali pengguna meminta bahasa lain.`,
+          "Gunakan bahasa utama yang dipakai pengguna dalam kueri. Jika pengguna secara eksplisit meminta bahasa tertentu, ikuti permintaan tersebut.",
+          `Gunakan ${language === "en" ? "English" : "Bahasa Indonesia"} hanya jika bahasa kueri tidak dapat dikenali.`,
           "Sertakan sitasi nomor sumber dalam tanda kurung siku seperti [1], [2] tepat setelah klaim terkait.",
           "Buat ringkasan padat, jelas, akurat (maksimal 2-3 paragraf pendek atau poin-poin ringkas).",
           "Jika cuplikan hasil tidak cukup menjawab pertanyaan secara pasti, sampaikan secara jujur apa yang ditemukan dari sumber tersebut tanpa mengarang fakta baru.",

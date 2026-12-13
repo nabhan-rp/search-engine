@@ -14,6 +14,7 @@ Mesin pencari web independen berbasis **Cloudflare Pages + Pages Functions**, **
   - **🧠 Murni AI (0 Kuota Web) & 🌐 Web Live:** Kendali penuh di tangan pengguna.
 - **👤 Akun VZ (opsional)** — Pencarian tetap publik. Pengguna yang masuk dapat menyinkronkan bahasa, filter konten, tema, dan riwayat percakapan AI yang bisa dicari, dibuka kembali, disematkan, diganti nama, atau dihapus.
 - Pencarian Bahasa Indonesia menargetkan region Indonesia; Brave Search API tidak mendukung kode bahasa `id` untuk parameter filter bahasa.
+- Jawaban AI mengikuti bahasa utama pertanyaan pengguna; preferensi bahasa antarmuka menjadi fallback jika bahasa pertanyaan tidak dapat dikenali.
 - **🔍 OpenSearch (`/opensearch.xml`)** — Dapat ditambahkan langsung sebagai mesin telusur bawaan browser.
 
 ---
