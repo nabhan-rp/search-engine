@@ -32,6 +32,7 @@ export function sanitizeTurn(raw) {
     followups,
     sourceOrigin: origins.has(raw.sourceOrigin) ? raw.sourceOrigin : "pure_ai",
     usedBraveQuota: Boolean(raw.usedBraveQuota),
+    webSearchPerformed: Boolean(raw.webSearchPerformed),
     elapsed: typeof raw.elapsed === "string" ? raw.elapsed.slice(0, 12) : ""
   };
 }

@@ -1192,7 +1192,10 @@
     runAiMode(followupQuestion, { isFollowup: true });
   }
 
-  async function runAiMode(queryText, { isFollowup = false, forceGrounding = null } = {}) {
+  async function runAiMode(
+    queryText,
+    { isFollowup = false, forceGrounding = null, replaceTurnIndex = null } = {}
+  ) {
     const cleanQuery = (queryText || "").trim();
     await ensureAiModeConfig();
 
@@ -1225,7 +1228,14 @@
     aiModeAbortController = new AbortController();
 
     const effectiveGrounding = forceGrounding || activeGrounding;
-    const nextMessages = [...aiChatHistory, { role: "user", content: cleanQuery }];
+    const requestHistory =
+      Number.isInteger(replaceTurnIndex) && replaceTurnIndex >= 0
+        ? aiTurns.slice(0, replaceTurnIndex).flatMap((turn) => [
+            { role: "user", content: turn.question },
+            ...(turn.answer ? [{ role: "assistant", content: turn.answer }] : [])
+          ])
+        : aiChatHistory;
+    const nextMessages = [...requestHistory, { role: "user", content: cleanQuery }];
 
     const canReuseFromWebTab =
       !isFollowup &&
@@ -1241,7 +1251,10 @@
         : [];
 
     aiSearchStatus.hidden = false;
-    aiSearchStatus.textContent = `Menyusun jawaban cerdas (70B) untuk "${cleanQuery}"...`;
+    aiSearchStatus.textContent =
+      effectiveGrounding === "web"
+        ? `Mencari sumber web untuk "${cleanQuery}"...`
+        : `Menyusun jawaban cerdas (70B) untuk "${cleanQuery}"...`;
 
     const loadingId = `ai-turn-loading-${Date.now()}`;
     const loadingHtml = `
@@ -1305,24 +1318,33 @@
         aiSessionSources = sources;
       }
 
-      aiChatHistory = [
-        ...nextMessages,
-        ...(answer ? [{ role: "assistant", content: answer }] : [])
-      ];
-
-      aiTurns.push({
+      const completedTurn = {
         question: cleanQuery,
         answer,
         sources,
         followups,
         sourceOrigin: data.sourceOrigin || "pure_ai",
         usedBraveQuota: Boolean(data.usedBraveQuota),
+        webSearchPerformed: Boolean(data.webSearchPerformed),
         elapsed
-      });
+      };
+      if (Number.isInteger(replaceTurnIndex) && replaceTurnIndex >= 0 && replaceTurnIndex < aiTurns.length) {
+        aiTurns[replaceTurnIndex] = completedTurn;
+      } else {
+        aiTurns.push(completedTurn);
+      }
+      aiChatHistory = aiTurns.flatMap((turn) => [
+        { role: "user", content: turn.question },
+        ...(turn.answer ? [{ role: "assistant", content: turn.answer }] : [])
+      ]);
 
-      const quotaNote = data.usedBraveQuota
-        ? "Mengambil referensi web terbaru"
-        : "Hemat Kuota • 0 panggilan Brave baru";
+      const quotaNote = data.webSearchPerformed
+        ? sources.length > 0
+          ? "Sumber web ditemukan"
+          : "Pencarian web selesai • sumber tidak ditemukan"
+        : data.usedBraveQuota
+          ? "Mengambil referensi web terbaru"
+          : "Hemat Kuota • 0 panggilan Brave baru";
       aiSearchStatus.textContent = `Selesai dalam ${elapsed} detik • ${quotaNote}`;
 
       renderAiTurns();
@@ -1361,7 +1383,11 @@
 
         const enrichBtnHtml =
           turn.sources.length === 0
-            ? `<button type="button" class="ai-mini-btn" data-enrich-turn="${turnIdx}">🌐 Perkaya dengan Sumber Web</button>`
+            ? `<button type="button" class="ai-mini-btn" data-enrich-turn="${turnIdx}">${turn.webSearchPerformed ? "🌐 Cari Web Lagi" : "🌐 Perkaya dengan Sumber Web"}</button>`
+            : "";
+        const noSourcesMessage =
+          turn.webSearchPerformed && turn.sources.length === 0
+            ? `<span class="ai-setup-hint">Pencarian web selesai, tetapi tidak menemukan sumber untuk pertanyaan ini.</span>`
             : "";
 
         const sourcesHtml =
@@ -1387,7 +1413,7 @@
               </div>
             `
             : enrichBtnHtml
-              ? `<div class="ai-sources-strip">${enrichBtnHtml}</div>`
+              ? `<div class="ai-sources-strip">${noSourcesMessage}${enrichBtnHtml}</div>`
               : "";
 
         const isLatestTurn = turnIdx === aiTurns.length - 1;
@@ -1435,11 +1461,10 @@
         const idx = parseInt(btn.getAttribute("data-enrich-turn") || "0", 10);
         const targetTurn = aiTurns[idx];
         if (!targetTurn) return;
-        aiTurns.splice(idx, 1);
-        aiChatHistory.splice(Math.max(0, aiChatHistory.length - 2), 2);
         runAiMode(targetTurn.question, {
           isFollowup: aiTurns.length > 0,
-          forceGrounding: "web"
+          forceGrounding: "web",
+          replaceTurnIndex: idx
         });
       });
     });

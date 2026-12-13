@@ -116,6 +116,7 @@ async function handleAiModeRequest(
   try {
     let sources = [];
     let usedBraveSearch = false;
+    let webSearchPerformed = false;
     let sourceOrigin = "pure_ai"; // "reused_web" | "reused_context" | "brave_live" | "pure_ai"
 
     // Penentuan pintar kapan perlu menyentuh kuota Brave Search API
@@ -130,26 +131,36 @@ async function handleAiModeRequest(
       // Pada percakapan lanjutan di mode Otomatis, gunakan sumber sebelumnya kecuali user minta topik/fakta web baru
       if (needsFreshSearchOnFollowup(query) && env.BRAVE_API_KEY) {
         sources = await fetchBraveWebContext(query, env.BRAVE_API_KEY, { language, safeSearch });
+        webSearchPerformed = true;
         usedBraveSearch = sources.length > 0;
-        sourceOrigin = usedBraveSearch ? "brave_live" : "pure_ai";
+        sourceOrigin = "brave_live";
       } else {
         sources = clientSources;
         sourceOrigin = sources.length > 0 ? "reused_context" : "pure_ai";
       }
     } else if (grounding === "web") {
-      if (env.BRAVE_API_KEY) {
-        sources = await fetchBraveWebContext(query, env.BRAVE_API_KEY, { language, safeSearch });
-        usedBraveSearch = sources.length > 0;
-        sourceOrigin = usedBraveSearch ? "brave_live" : "pure_ai";
+      if (!env.BRAVE_API_KEY) {
+        return jsonResponse(
+          {
+            configured: true,
+            error: "Pencarian sumber web belum tersedia. Silakan coba lagi nanti."
+          },
+          503
+        );
       }
+      sources = await fetchBraveWebContext(query, env.BRAVE_API_KEY, { language, safeSearch });
+      webSearchPerformed = true;
+      usedBraveSearch = sources.length > 0;
+      sourceOrigin = "brave_live";
     } else {
       // grounding === "auto" untuk pertanyaan awal baru:
       // Klasifikasi apakah kueri butuh pencarian web terkini atau cukup dijawab Workers AI (0 kuota Brave)
       const shouldSearch = env.BRAVE_API_KEY ? await shouldUseLiveWebSearch(env, query) : false;
       if (shouldSearch) {
         sources = await fetchBraveWebContext(query, env.BRAVE_API_KEY, { language, safeSearch });
+        webSearchPerformed = true;
         usedBraveSearch = sources.length > 0;
-        sourceOrigin = usedBraveSearch ? "brave_live" : "pure_ai";
+        sourceOrigin = "brave_live";
       }
     }
 
@@ -170,6 +181,7 @@ async function handleAiModeRequest(
       grounding,
       sourceOrigin,
       usedBraveQuota: usedBraveSearch,
+      webSearchPerformed,
       model: config.model,
       answer: cleanAnswer,
       sources,
@@ -187,7 +199,10 @@ async function handleAiModeRequest(
     return jsonResponse(
       {
         configured: true,
-        error: "Gagal memproses jawaban di AI Mode.",
+        error:
+          grounding === "web"
+            ? "Gagal mencari sumber web. Silakan coba lagi nanti."
+            : "Gagal memproses jawaban di AI Mode.",
         detail: err?.message || "Unknown error"
       },
       502
@@ -377,7 +392,9 @@ async function fetchBraveWebContext(query, apiKey, settings) {
     }
   });
 
-  if (!res.ok) return [];
+  if (!res.ok) {
+    throw new Error(`Brave Search request failed (HTTP ${res.status})`);
+  }
   const data = await res.json();
   const rawResults = data.web?.results || [];
 
