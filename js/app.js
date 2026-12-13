@@ -159,6 +159,9 @@
 
   function localizeInterface() {
     const english = activeLanguage === "en";
+    document.querySelectorAll("[data-ui-language]").forEach((element) => {
+      element.hidden = element.dataset.uiLanguage !== activeLanguage;
+    });
     const placeholders = english ? TAB_PLACEHOLDERS_EN : TAB_PLACEHOLDERS;
     const heroSubtitle = document.getElementById("heroSubtitle");
     if (heroSubtitle) {
