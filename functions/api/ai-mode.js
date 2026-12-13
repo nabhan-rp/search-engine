@@ -1,3 +1,5 @@
+import { applyBraveSearchSettings } from "../_shared/brave.js";
+
 const DEFAULT_AI_MODE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const FALLBACK_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
 const MAX_QUERY_LENGTH = 500;
@@ -375,8 +377,7 @@ async function fetchBraveWebContext(query, apiKey, settings) {
   braveUrl.searchParams.set("q", query);
   braveUrl.searchParams.set("count", String(MAX_SOURCES));
   braveUrl.searchParams.set("offset", "0");
-  braveUrl.searchParams.set("search_lang", settings.language);
-  braveUrl.searchParams.set("safesearch", settings.safeSearch);
+  applyBraveSearchSettings(braveUrl, settings);
 
   // Cache hasil Brave selama 1 jam di Cloudflare Edge agar kueri berulang 0 kuota Brave
   const res = await fetch(braveUrl.toString(), {

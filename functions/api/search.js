@@ -1,3 +1,5 @@
+import { applyBraveSearchSettings } from "../_shared/brave.js";
+
 const USER_AGENT = "VZSearch/1.3 (+https://search.vz.gay; mailto:search@vz.gay)";
 
 const SHOPPING_SITES_QUERY =
@@ -76,11 +78,6 @@ function normalizeLanguage(raw) {
   return raw === "en" ? "en" : "id";
 }
 
-function applyBraveSettings(url, settings) {
-  url.searchParams.set("safesearch", settings.safeSearch);
-  url.searchParams.set("search_lang", settings.language);
-}
-
 // 1. WEB SEARCH (Brave /res/v1/web/search — 20 hasil/halaman)
 async function handleBraveWebSearch(query, page, env, settings) {
   const perPage = 20;
@@ -89,7 +86,7 @@ async function handleBraveWebSearch(query, page, env, settings) {
   braveUrl.searchParams.set("q", query);
   braveUrl.searchParams.set("count", String(perPage));
   braveUrl.searchParams.set("offset", String(offset));
-  applyBraveSettings(braveUrl, settings);
+  applyBraveSearchSettings(braveUrl, settings);
 
   try {
     const webPromise = fetchBraveJson(braveUrl.toString(), env.BRAVE_API_KEY, 600);
@@ -150,7 +147,7 @@ async function handleBraveImagesSearch(query, apiKey, settings) {
   const braveUrl = new URL("https://api.search.brave.com/res/v1/images/search");
   braveUrl.searchParams.set("q", query);
   braveUrl.searchParams.set("count", "200");
-  applyBraveSettings(braveUrl, settings);
+  applyBraveSearchSettings(braveUrl, settings);
 
   try {
     const braveRes = await fetchBraveJson(braveUrl.toString(), apiKey, 1800);
@@ -198,7 +195,7 @@ async function handleBraveNewsSearch(query, page, apiKey, settings) {
   braveUrl.searchParams.set("q", query);
   braveUrl.searchParams.set("count", String(perPage));
   braveUrl.searchParams.set("offset", String(offset));
-  applyBraveSettings(braveUrl, settings);
+  applyBraveSearchSettings(braveUrl, settings);
 
   try {
     const braveRes = await fetchBraveJson(braveUrl.toString(), apiKey, 600);
@@ -252,7 +249,7 @@ async function handleBraveVideosSearch(query, page, apiKey, settings) {
   braveUrl.searchParams.set("q", query);
   braveUrl.searchParams.set("count", String(perPage));
   braveUrl.searchParams.set("offset", String(offset));
-  applyBraveSettings(braveUrl, settings);
+  applyBraveSearchSettings(braveUrl, settings);
 
   try {
     const braveRes = await fetchBraveJson(braveUrl.toString(), apiKey, 900);
@@ -309,7 +306,7 @@ async function handleBraveShoppingSearch(query, page, apiKey, settings) {
   braveUrl.searchParams.set("q", shoppingQuery);
   braveUrl.searchParams.set("count", String(perPage));
   braveUrl.searchParams.set("offset", String(offset));
-  applyBraveSettings(braveUrl, settings);
+  applyBraveSearchSettings(braveUrl, settings);
 
   try {
     const braveRes = await fetchBraveJson(braveUrl.toString(), apiKey, 1200);

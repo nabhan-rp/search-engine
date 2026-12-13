@@ -1,3 +1,5 @@
+import { applyBraveSearchSettings } from "../_shared/brave.js";
+
 const DEFAULT_WORKERS_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
 const CACHE_TTL_SECONDS = 600;
 const MAX_QUERY_LENGTH = 300;
@@ -250,7 +252,7 @@ async function fetchTopBraveSources(query, apiKey, language) {
   braveUrl.searchParams.set("q", query);
   braveUrl.searchParams.set("count", String(MAX_SOURCES));
   braveUrl.searchParams.set("offset", "0");
-  braveUrl.searchParams.set("search_lang", language);
+  applyBraveSearchSettings(braveUrl, { language });
 
   const res = await fetch(braveUrl.toString(), {
     method: "GET",
